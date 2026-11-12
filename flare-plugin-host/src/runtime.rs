@@ -927,7 +927,24 @@ impl PluginRuntimeHost {
         {
             return Err(denied());
         }
+        use crate::protocol::staff_reauth::{STAFF_REAUTH_HEADER, valid_staff_reauth_token};
+        let mut proofs = request.metadata().get_all(STAFF_REAUTH_HEADER).iter();
+        let reauthentication_proof = match proofs.next() {
+            None => None,
+            Some(value) => {
+                let token = value.to_str().map_err(|_| {
+                    Status::unauthenticated("invalid staff reauthentication credential")
+                })?;
+                if proofs.next().is_some() || !valid_staff_reauth_token(token) {
+                    return Err(Status::unauthenticated(
+                        "one bounded staff reauthentication credential required",
+                    ));
+                }
+                Some(std::sync::Arc::from(token))
+            }
+        };
         Ok(VerifiedPluginStaff {
+            reauthentication_proof,
             organization_id: (!state.organization_id.is_empty())
                 .then(|| state.organization_id.clone()),
             scope: claims.scope,

@@ -81,6 +81,57 @@ async fn organization_calls_need_explicit_signed_scope_and_trusted_owner() {
     assert!(f.host.verify_staff(&request).await.is_err());
 }
 
+#[tokio::test]
+async fn staff_reauthentication_accepts_only_one_bounded_header_without_exposing_it_in_debug() {
+    use crate::protocol::staff_reauth::{MAX_STAFF_REAUTH_TOKEN_BYTES, STAFF_REAUTH_HEADER};
+    let f = fixture(None);
+    f.enable(1, true).await;
+    let proof = "header.payload.signature";
+    let mut request = f.staff("example.admin.list", 1);
+    request
+        .metadata_mut()
+        .insert(STAFF_REAUTH_HEADER, proof.parse().unwrap());
+    let verified = f.host.verify_staff(&request).await.unwrap();
+    assert_eq!(verified.reauthentication_proof(), Some(proof));
+    assert!(!format!("{verified:?}").contains(proof));
+    // GenericRequest.metadata and JSON payloads never become an admitted proof.
+    let mut spoofed = f.staff("example.admin.list", 1);
+    spoofed
+        .get_mut()
+        .metadata
+        .insert(STAFF_REAUTH_HEADER.into(), proof.into());
+    assert_eq!(
+        f.host
+            .verify_staff(&spoofed)
+            .await
+            .unwrap()
+            .reauthentication_proof(),
+        None
+    );
+    request
+        .metadata_mut()
+        .append(STAFF_REAUTH_HEADER, proof.parse().unwrap());
+    assert_eq!(
+        f.host.verify_staff(&request).await.unwrap_err().code(),
+        tonic::Code::Unauthenticated
+    );
+    for proof in [
+        "".to_owned(),
+        "a.b.c,d.e.f".into(),
+        "not-a-jwt".into(),
+        format!("a.b.{}", "c".repeat(MAX_STAFF_REAUTH_TOKEN_BYTES)),
+    ] {
+        let mut request = f.staff("example.admin.list", 1);
+        request
+            .metadata_mut()
+            .insert(STAFF_REAUTH_HEADER, proof.parse().unwrap());
+        assert_eq!(
+            f.host.verify_staff(&request).await.unwrap_err().code(),
+            tonic::Code::Unauthenticated
+        );
+    }
+}
+
 fn manifest() -> Vec<u8> {
     serde_json::to_vec(&json!({
         "manifestVersion": 1, "pluginId": PLUGIN, "version": "1.0.0", "apiVersion": "1.0",

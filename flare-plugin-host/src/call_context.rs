@@ -64,7 +64,15 @@ pub struct VerifiedPluginStaff {
     pub grant_revision: u64,
     pub expires_at_ms: i64,
     pub configuration: serde_json::Value,
+    pub(crate) reauthentication_proof: Option<std::sync::Arc<str>>,
     pub(crate) _admission: std::sync::Arc<crate::lifecycle::Admission>,
+}
+
+impl VerifiedPluginStaff {
+    /// Opaque independent proof; business verification belongs to the consuming plugin.
+    pub fn reauthentication_proof(&self) -> Option<&str> {
+        self.reauthentication_proof.as_deref()
+    }
 }
 
 /// Verify the `x-flare-plugin-call` staff ticket of an admin operation.

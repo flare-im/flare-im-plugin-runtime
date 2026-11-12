@@ -1,9 +1,7 @@
 //! Platform system tickets for `entityLifecycle.unbound` operations.
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use ed25519_dalek::{
-    Signer, SigningKey,
-};
+use ed25519_dalek::{Signer, SigningKey};
 use flare_plugin_protocol::{
     invocation::{
         PluginCallClaims, PluginCallSigner, PluginStaffCallClaims, PluginSystemCallClaims,
@@ -98,10 +96,7 @@ fn fixture() -> Fixture {
         Arc::new(crate::state_store::MemoryStore::default()),
     )
     .unwrap();
-    Fixture {
-        host,
-        calls,
-    }
+    Fixture { host, calls }
 }
 
 impl Fixture {
