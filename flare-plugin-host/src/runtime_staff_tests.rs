@@ -1,9 +1,7 @@
 //! Staff tickets for admin operations and runtime-signed host writes.
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use ed25519_dalek::{
-    Signer, SigningKey,
-};
+use ed25519_dalek::{Signer, SigningKey};
 use flare_grpc_proto::capability::{
     GenericResponse,
     plugin_host_bridge_server::{PluginHostBridge, PluginHostBridgeServer},
@@ -233,10 +231,7 @@ fn fixture_with(raw: Vec<u8>, runtime_key: Option<[u8; 32]>) -> Fixture {
             .unwrap(),
         None => host,
     };
-    Fixture {
-        host,
-        calls,
-    }
+    Fixture { host, calls }
 }
 
 impl Fixture {
