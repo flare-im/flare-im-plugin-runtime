@@ -850,6 +850,8 @@ impl PluginRuntimeHost {
             return Err(projection_stale());
         }
         Ok(crate::service::VerifiedPluginService {
+            configuration: serde_json::from_slice(&state.configuration_json)
+                .map_err(|_| denied())?,
             organization_id: (!state.organization_id.is_empty())
                 .then(|| state.organization_id.clone()),
             claims,

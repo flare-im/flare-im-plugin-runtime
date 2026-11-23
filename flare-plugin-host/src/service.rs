@@ -387,6 +387,8 @@ pub(crate) fn now_ms() -> i64 {
 /// Opaque validated delegation; only Host can construct one.
 pub struct VerifiedPluginService {
     pub(crate) claims: PluginServiceClaims,
+    /// Configuration of the target grant revision admitted with this request.
+    pub configuration: Value,
     pub organization_id: Option<String>,
     pub(crate) _admission: crate::RuntimeWork,
 }
