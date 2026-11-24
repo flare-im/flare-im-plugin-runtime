@@ -8,7 +8,7 @@ description = "Bounded, capability-only server WASM runtime for Flare plugins"
 
 [dependencies]
 flare-plugin-host = { path = "../flare-plugin-host" }
-flare-plugin-protocol = { path = "../../flare-protocol/flare-plugin-protocol" }
+flare-plugin-protocol = { path = "../flare-plugin-protocol" }
 flare-grpc-proto = { path = "../../flare-protocol-grpc" }
 wasmi = { version = "=2.0.0", default-features = false, features = ["std", "validate", "stable", "deterministic"] }
 serde = { version = "1", features = ["derive"] }
