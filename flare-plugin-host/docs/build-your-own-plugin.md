@@ -2,7 +2,7 @@
 
 插件服务端必须按 [DDD + CQRS 规范](./plugin-ddd-cqrs.md) 组织：领域、用例（命令与查询分开）、基础设施、接口四层；公共骨架用 `flare-plugin-kit`。
 
-1. 运行 `flare-plugin new plugin acme.poll` 生成插件目录，再改 `manifest.json`：稳定 ID、版本、capability/operation、最小权限与数据范围、依赖、事件、功能、UI 和卸载数据策略。安装方法见 [DevKit README](../../README.zh-CN.md)。
+1. 运行 `flare-plugin new plugin acme.poll` 生成插件目录，再改 `manifest.json`：稳定 ID、版本、capability/operation、最小权限与数据范围、依赖、事件、功能、UI 和卸载数据策略。安装方法见 [DevKit README](https://github.com/flare-im/flare-plugin-devkit/blob/main/README.zh-CN.md)。
 2. 运行 `flare-plugin check <dir>`。它用 `PluginManifest::from_json` 校验语义（权限引用、重复 operation、API 兼容与依赖范围），输出警告和推导出的插件类型。
 3. 可信发布流程生成制品摘要，写进 `artifact`。图标和截图放进 `assets/`，`pack` 把它们的摘要写进所签的 Manifest，磁盘上的文件不变。运行 `flare-plugin pack <dir> --key publisher.pem --key-id <id>`：用独立发布者密钥对精确清单字节签名，写出 `<pluginId>-<version>.fpkg`。相同目录和密钥得到逐字节相同的包。
 4. 运行 `flare-plugin publish <file> --url <控制台地址>`，令牌放在 `FLARE_PLUGIN_TOKEN`，需要 `plugins:catalog:write`；也可以在控制台版本页选择文件上传。平台 `PublisherTrustStore` 验签后获得 `VerifiedManifest`，素材入库，`PluginRegistry` 固定版本和依赖摘要。版本登记后不上架，上架是单独的操作。

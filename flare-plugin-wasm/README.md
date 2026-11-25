@@ -54,6 +54,6 @@ Manifest 使用公共 `flare-plugin-protocol` 的 `runtime.kind=wasm`：
 
 ## 验证
 
-`rtk proxy cargo test --locked --offline --manifest-path flare-plugin-devkit/flare-plugin-wasm/Cargo.toml --all-targets` 验证真实模块、导入拒绝、燃料、内存、Schema、宿主白名单和 trap 后恢复。
+`rtk proxy cargo test --locked --offline --manifest-path flare-im-plugin-runtime/flare-plugin-wasm/Cargo.toml --all-targets` 验证真实模块、导入拒绝、燃料、内存、Schema、宿主白名单和 trap 后恢复。
 
 根目录 `scripts/verify-plugin-platform.py` 还执行一次性 PostgreSQL 中的真实签名 RPC：双实例、并发租户配置、安装/启用/禁用、排空、墓碑重启和重新启用。该验收不会读取或重置既有数据库。

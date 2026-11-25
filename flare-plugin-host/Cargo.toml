@@ -6,8 +6,8 @@ rust-version = "1.94.0"
 authors = ["Flare Team"]
 license = "Apache-2.0"
 description = "Flare 能力插件的宿主接入库：租户状态、调用校验、资源能力"
-repository = "https://github.com/flare-im/flare-plugin-devkit"
-homepage = "https://github.com/flare-im/flare-plugin-devkit"
+repository = "https://github.com/flare-im/flare-im-plugin-runtime"
+homepage = "https://github.com/flare-im/flare-im-plugin-runtime"
 documentation = "https://docs.rs/flare-plugin-host"
 keywords = ["plugin", "grpc", "flare"]
 categories = ["api-bindings"]
@@ -20,7 +20,7 @@ tonic = "0.14"
 tokio = { version = "1.40", features = ["time", "sync", "signal", "fs", "io-util"] }
 tracing = "0.1"
 thiserror = "2"
-flare-plugin-protocol = { version = "0.1.0", path = "../flare-plugin-protocol" }
+flare-plugin-protocol = { version = "0.1.0", path = "../../flare-plugin-devkit/flare-plugin-protocol" }
 
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres"] }
 serde_json = "1"
