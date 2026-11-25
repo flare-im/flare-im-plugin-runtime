@@ -62,10 +62,10 @@ jobs:
               || git clone --depth 1 "$1" "$2"
           }
           # 插件协议 crate 在 DevKit 仓，宿主与 WASM 运行时按 path 依赖它。
-          clone https://github.com/flare-im/flare-plugin-devkit.git "../flare-plugin-devkit"
-          clone https://github.com/flare-im/flare-protocol-grpc.git "../flare-protocol-grpc"
+          clone https://github.com/flare-im/flare-im-plugin-sdk.git "../flare-im-plugin-sdk"
+          clone https://github.com/flare-im/flare-im-protocol-grpc.git "../flare-im-protocol-grpc"
           # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-server-core。
-          clone https://github.com/flare-im/flare-server-runtime.git "../flare-server-runtime"
+          clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -126,10 +126,10 @@ jobs:
               || git clone --depth 1 "$1" "$2"
           }
           # 插件协议 crate 在 DevKit 仓，宿主与 WASM 运行时按 path 依赖它。
-          clone https://github.com/flare-im/flare-plugin-devkit.git "../flare-plugin-devkit"
-          clone https://github.com/flare-im/flare-protocol-grpc.git "../flare-protocol-grpc"
+          clone https://github.com/flare-im/flare-im-plugin-sdk.git "../flare-im-plugin-sdk"
+          clone https://github.com/flare-im/flare-im-protocol-grpc.git "../flare-im-protocol-grpc"
           # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-server-core。
-          clone https://github.com/flare-im/flare-server-runtime.git "../flare-server-runtime"
+          clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
 
       - uses: dtolnay/rust-toolchain@stable
       - name: 安装 protoc
@@ -172,10 +172,10 @@ jobs:
               || git clone --depth 1 "$1" "$2"
           }
           # 插件协议 crate 在 DevKit 仓，宿主与 WASM 运行时按 path 依赖它。
-          clone https://github.com/flare-im/flare-plugin-devkit.git "../flare-plugin-devkit"
-          clone https://github.com/flare-im/flare-protocol-grpc.git "../flare-protocol-grpc"
+          clone https://github.com/flare-im/flare-im-plugin-sdk.git "../flare-im-plugin-sdk"
+          clone https://github.com/flare-im/flare-im-protocol-grpc.git "../flare-im-protocol-grpc"
           # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-server-core。
-          clone https://github.com/flare-im/flare-server-runtime.git "../flare-server-runtime"
+          clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
 
       - name: 读取 Cargo.toml 声明的 MSRV
         id: msrv

@@ -2,7 +2,7 @@
 
 [English](README.md) · 简体中文
 
-Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-2.0 宿主接入库，以及受限的服务端 WASM 运行时。开发插件本身使用 [Flare 插件 DevKit](https://github.com/flare-im/flare-plugin-devkit)，其中有 `flare-plugin` 命令、插件公共骨架、插件协议、Manifest schema 和 Web SDK。
+Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-2.0 宿主接入库，以及受限的服务端 WASM 运行时。开发插件本身使用 [Flare 插件 DevKit](https://github.com/flare-im/flare-im-plugin-sdk)，其中有 `flare-plugin` 命令、插件公共骨架、插件协议、Manifest schema 和 Web SDK。
 
 - [插件开发指南](flare-plugin-host/docs/build-your-own-plugin.md)介绍 gRPC 或 WASM 的开发入口。
 - [Echo 示例](flare-plugin-host/examples/echo_plugin.rs)演示宿主契约。
@@ -18,9 +18,9 @@ Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-
 
 每个 crate 自成一体，仓根没有 `Cargo.toml`。path 依赖指向同级检出，请在本仓旁边检出：
 
-- [flare-plugin-devkit](https://github.com/flare-im/flare-plugin-devkit)，提供 `flare-plugin-protocol`
-- [flare-protocol-grpc](https://github.com/flare-im/flare-protocol-grpc)
-- [flare-server-runtime](https://github.com/flare-im/flare-server-runtime)
+- [flare-im-plugin-sdk](https://github.com/flare-im/flare-im-plugin-sdk)，提供 `flare-plugin-protocol`
+- [flare-im-protocol-grpc](https://github.com/flare-im/flare-im-protocol-grpc)
+- [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime)
 
 并安装 `protoc`。
 

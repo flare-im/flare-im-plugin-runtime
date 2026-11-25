@@ -2,7 +2,7 @@
 
 English · [Simplified Chinese](README.zh-CN.md)
 
-The runtime side of Flare IM plugins: the Apache-2.0 host integration library that plugin processes and Core link, and the bounded server WASM runtime. Plugins themselves are written with the [Flare Plugin DevKit](https://github.com/flare-im/flare-plugin-devkit), which holds the `flare-plugin` command, the shared plugin kit, the plugin protocol, the manifest schema and the Web SDK.
+The runtime side of Flare IM plugins: the Apache-2.0 host integration library that plugin processes and Core link, and the bounded server WASM runtime. Plugins themselves are written with the [Flare Plugin DevKit](https://github.com/flare-im/flare-im-plugin-sdk), which holds the `flare-plugin` command, the shared plugin kit, the plugin protocol, the manifest schema and the Web SDK.
 
 Start with [Build your own plugin](flare-plugin-host/docs/build-your-own-plugin.md). The [echo plugin](flare-plugin-host/examples/echo_plugin.rs) demonstrates the host contract.
 
@@ -17,9 +17,9 @@ Start with [Build your own plugin](flare-plugin-host/docs/build-your-own-plugin.
 
 Each crate is self-contained; there is no root `Cargo.toml`. Path dependencies point at sibling checkouts, so clone these next to this repository:
 
-- [flare-plugin-devkit](https://github.com/flare-im/flare-plugin-devkit), for `flare-plugin-protocol`
-- [flare-protocol-grpc](https://github.com/flare-im/flare-protocol-grpc)
-- [flare-server-runtime](https://github.com/flare-im/flare-server-runtime)
+- [flare-im-plugin-sdk](https://github.com/flare-im/flare-im-plugin-sdk), for `flare-plugin-protocol`
+- [flare-im-protocol-grpc](https://github.com/flare-im/flare-im-protocol-grpc)
+- [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime)
 
 The protobuf compiler must be on PATH.
 
