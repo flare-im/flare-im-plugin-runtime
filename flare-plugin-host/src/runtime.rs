@@ -127,8 +127,8 @@ pub struct RuntimeWrite {
     pub(crate) credential: String,
 }
 impl RuntimeWrite {
-    pub fn capability(&self) -> HostCapability {
-        self.capability
+    pub fn capability(&self) -> &HostCapability {
+        &self.capability
     }
     pub fn request_id(&self) -> &str {
         &self.request_id

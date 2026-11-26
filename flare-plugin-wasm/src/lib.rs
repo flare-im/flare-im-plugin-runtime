@@ -177,7 +177,7 @@ impl WasmSandbox {
                 c.operations.iter().map(|o| {
                     (
                         format!("{}.{}", c.id, o.id),
-                        o.host_capabilities.iter().copied().collect(),
+                        o.host_capabilities.iter().cloned().collect(),
                     )
                 })
             })

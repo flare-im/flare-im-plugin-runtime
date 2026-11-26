@@ -1,8 +1,6 @@
 //! Real signed gRPC + WASM + shared PG, exclusively in the owned fixture.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use ed25519_dalek::{
-    Signer, SigningKey,
-};
+use ed25519_dalek::{Signer, SigningKey};
 use flare_grpc_proto::capability::{
     GenericRequest, PluginTenantState, extension_plugin_client::ExtensionPluginClient,
     extension_plugin_server::ExtensionPluginServer, plugin_runtime_client::PluginRuntimeClient,

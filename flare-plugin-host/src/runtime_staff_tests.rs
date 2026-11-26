@@ -541,7 +541,7 @@ async fn runtime_writes_are_signed_for_the_exact_body_under_the_current_grant() 
         .sign_runtime_write("201", "grant-1", &request)
         .await
         .unwrap();
-    assert_eq!(write.capability(), HostCapability::EntityStatePublish);
+    assert_eq!(write.capability(), &HostCapability::EntityStatePublish);
     let key = PluginRuntimeSigner::new("runtime-key".into(), [74; 32])
         .unwrap()
         .public_key();
