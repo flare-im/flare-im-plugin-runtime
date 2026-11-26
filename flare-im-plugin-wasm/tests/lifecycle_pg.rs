@@ -6,13 +6,13 @@ use flare_grpc_proto::capability::{
     extension_plugin_server::ExtensionPluginServer, plugin_runtime_client::PluginRuntimeClient,
     plugin_runtime_server::PluginRuntimeServer,
 };
-use flare_plugin_host::{PluginRuntimeHost, state_store::PostgresTenantStateStore};
-use flare_plugin_protocol::{
+use flare_im_plugin_host::{PluginRuntimeHost, state_store::PostgresTenantStateStore};
+use flare_im_plugin_protocol::{
     invocation::{PLUGIN_CALL_HEADER, PluginCallClaims, PluginCallSigner, PluginCallVerifier},
     runtime::{PluginDeployment, configuration_digest, digest_bytes},
     signature::PublisherTrustStore,
 };
-use flare_plugin_wasm::{ABI_VERSION, WasmSandbox, service::WasmPluginService};
+use flare_im_plugin_wasm::{ABI_VERSION, WasmSandbox, service::WasmPluginService};
 use serde_json::{Value, json};
 use std::{
     sync::Arc,
@@ -27,7 +27,7 @@ fn now() -> i64 {
         .as_millis() as i64
 }
 struct Fixture {
-    manifest: flare_plugin_protocol::signature::VerifiedManifest,
+    manifest: flare_im_plugin_protocol::signature::VerifiedManifest,
     sandbox: Arc<WasmSandbox>,
     calls: PluginCallSigner,
 }
@@ -116,7 +116,7 @@ impl Fixture {
         }
     }
     fn control(&self, state: PluginTenantState) -> Request<PluginTenantState> {
-        flare_plugin_host::tenant_state_request(&self.calls, state).unwrap()
+        flare_im_plugin_host::tenant_state_request(&self.calls, state).unwrap()
     }
     fn call(&self, tenant: &str, revision: u64) -> Request<GenericRequest> {
         let state = self.state(tenant, revision, true);
@@ -231,10 +231,12 @@ async fn wasm_owned_postgres_signed_replicas_lifecycle_and_tenant_isolation() {
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::raw_sql(include_str!("../../flare-plugin-host/initial/runtime.sql"))
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../flare-im-plugin-host/initial/runtime.sql"
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     let options: sqlx::postgres::PgConnectOptions = url.parse().unwrap();
     let options = options.options([("search_path", "wasm_lifecycle_test")]);

@@ -3,7 +3,7 @@
 The example serves `PluginRuntime` and `ExtensionPlugin` on one listener. It accepts tenant configuration through authenticated platform-worker assertions and accepts business calls only with dedicated Core plugin tickets. It does not load Cell or platform private keys and needs no endpoint self-registration.
 
 ```sh
-cargo run --manifest-path flare-plugin-host/Cargo.toml --example echo_plugin
+cargo run --manifest-path flare-im-plugin-host/Cargo.toml --example echo_plugin
 ```
 
 Provision a publisher-signed Manifest with `example.echo.say` and `example.echo.upper`, gRPC runtime and artifact digest. Configuration is an empty object. Register the same signed release and shared deployment through the existing platform API; apply, approve, configure and enable per app. See the workspace [runtime operations guide](../../../docs/design/plugin-runtime-operations.md).

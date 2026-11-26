@@ -2,7 +2,7 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use flare_plugin_protocol::{
+use flare_im_plugin_protocol::{
     invocation::{
         PluginCallClaims, PluginCallSigner, PluginStaffCallClaims, PluginSystemCallClaims,
         plugin_permission,

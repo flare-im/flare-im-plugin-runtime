@@ -17,10 +17,10 @@ env:
 
 # 本仓没有根 Cargo.toml —— 它是说明壳，每个插件是自成一体的 crate。
 # 所以每个 job 都要 cd 进具体 crate，别在仓根跑 cargo。
-# flare-strom-sfu 有自己的远端且被本仓 gitignore，不在这里构建。
+# flare-im-plugin-call-server 有自己的远端且被本仓 gitignore，不在这里构建。
 defaults:
   run:
-    working-directory: flare-plugin-host
+    working-directory: flare-im-plugin-host
 
 jobs:
   check:
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [flare-plugin-host, flare-plugin-wasm]
+        crate: [flare-im-plugin-host, flare-im-plugin-wasm]
     services:
       postgres:
         image: postgres:16
@@ -140,7 +140,7 @@ jobs:
       # 比「LICENSE 文件在不在」更强的判据：它到底有没有被打进 .crate。
       # include/exclude 写歪了就会出现「仓里有、包里没有」——而 dry-run 本身
       # 对缺少许可证正文只是 warning，不会红。发出去的包不带自己声明的协议正文，
-      # 是 Apache-2.0 §4(a) 的合规问题（flare-plugin-host 此前就是这样发出去的）。
+      # 是 Apache-2.0 §4(a) 的合规问题（flare-im-plugin-host 此前就是这样发出去的）。
       - name: LICENSE 正文真的进了包
         shell: bash
         run: |
@@ -246,7 +246,7 @@ jobs:
       # 已发生过：flare-proto 写 2.0.1（实际 2.1.0）、flare-core 写 1.0.1（实际 1.1.1）。
       #
       # 「一个 pin 都没有」同样判红：已发布的 crate，它的 crates.io 页面上总得写清楚
-      # 怎么装。flare-im-core-sdk 与 flare-plugin-host 此前就是一行安装说明都没有。
+      # 怎么装。flare-im-core-sdk 与 flare-im-plugin-host 此前就是一行安装说明都没有。
       - name: README 里的版本号还是当前发布版
         shell: bash
         run: |

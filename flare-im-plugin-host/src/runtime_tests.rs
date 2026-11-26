@@ -1,7 +1,7 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use flare_plugin_protocol::{
+use flare_im_plugin_protocol::{
     invocation::{PluginCallClaims, PluginCallSigner, PluginDataClaims},
     signature::PublisherTrustStore,
 };
@@ -513,7 +513,7 @@ async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() 
 
 #[tokio::test]
 async fn data_tickets_bind_purpose_body_grant_and_revision() {
-    use flare_plugin_protocol::data::*;
+    use flare_im_plugin_protocol::data::*;
     let (host, calls) = fixture();
     host.apply_tenant(signed(&calls, state(&host, 1, false)))
         .await
@@ -631,7 +631,7 @@ async fn inspect_reports_the_data_protocol_only_when_the_binary_declares_it() {
         .await
         .unwrap()
         .into_inner();
-    assert_eq!(info.protocols, [flare_plugin_protocol::data::OPERATION]);
+    assert_eq!(info.protocols, [flare_im_plugin_protocol::data::OPERATION]);
     // The host is not shared yet only before serving.
     let shared = host.clone();
     assert!(host.with_data_protocol().is_err());

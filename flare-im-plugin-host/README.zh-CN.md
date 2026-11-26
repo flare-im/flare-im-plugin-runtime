@@ -1,4 +1,4 @@
-# flare-plugin-host
+# flare-im-plugin-host
 
 [English](README.md) · 中文
 
@@ -11,7 +11,7 @@
 ## 安装
 
 ```toml
-flare-plugin-host = "0.1.1"
+flare-im-plugin-host = "0.1.1"
 ```
 
 ## 票据
@@ -20,7 +20,7 @@ flare-plugin-host = "0.1.1"
 
 ## 插件服务端结构
 
-业务插件服务端按 [DDD + CQRS 规范](docs/plugin-ddd-cqrs.md) 组织：领域、用例（命令与查询的 handler 分开）、基础设施、接口四层，公共骨架用 `flare-plugin-kit`。
+业务插件服务端按 [DDD + CQRS 规范](docs/plugin-ddd-cqrs.md) 组织：领域、用例（命令与查询的 handler 分开）、基础设施、接口四层，公共骨架用 `flare-im-plugin-kit`。
 
 ## 员工调用与主动写入
 

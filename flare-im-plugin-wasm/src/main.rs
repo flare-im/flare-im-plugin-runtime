@@ -1,10 +1,10 @@
 use flare_grpc_proto::capability::{
     extension_plugin_server::ExtensionPluginServer, plugin_runtime_server::PluginRuntimeServer,
 };
-use flare_plugin_host::{
+use flare_im_plugin_host::{
     PluginRuntimeHost, resource::HostResourceClient, runtime::ConfigurationValidator, serve_bounded,
 };
-use flare_plugin_wasm::{WasmSandbox, service::WasmPluginService};
+use flare_im_plugin_wasm::{WasmSandbox, service::WasmPluginService};
 use std::{sync::Arc, time::Duration};
 
 #[tokio::main]

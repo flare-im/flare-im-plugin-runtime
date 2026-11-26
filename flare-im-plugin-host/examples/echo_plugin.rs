@@ -12,7 +12,7 @@ use flare_grpc_proto::capability::extension_plugin_server::{
 };
 use flare_grpc_proto::capability::plugin_runtime_server::PluginRuntimeServer;
 use flare_grpc_proto::capability::{GenericRequest, GenericResponse};
-use flare_plugin_host::PluginRuntimeHost;
+use flare_im_plugin_host::PluginRuntimeHost;
 use tonic::{Request, Response, Status, transport::Server};
 
 /// 声明清单。**它就是边界** —— 不在这里的 operation，平台会在到达本进程前拒掉。
@@ -35,7 +35,7 @@ impl ExtensionPlugin for EchoPlugin {
                 ..Default::default()
             }));
         }
-        let identity = flare_plugin_host::verify_user_call(&request, &self.runtime).await?;
+        let identity = flare_im_plugin_host::verify_user_call(&request, &self.runtime).await?;
         let req = request.into_inner();
 
         // Any.value 直接就是 JSON 字节，不是 protobuf 编码。
@@ -98,7 +98,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let plugin = EchoPlugin {
         runtime: runtime.clone(),
     };
-    flare_plugin_host::serve_bounded(
+    flare_im_plugin_host::serve_bounded(
         runtime.clone(),
         std::time::Duration::from_secs(30),
         |stop| {

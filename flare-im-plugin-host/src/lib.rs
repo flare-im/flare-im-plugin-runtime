@@ -24,7 +24,7 @@ pub use runtime::{PluginRuntimeHost, RuntimeWrite, runtime_signer_from_env, tena
 /// 完整文档。
 ///
 /// 放在 crate 里而不是仓库里：外部读者拿到的是 crates.io 上的包与
-/// [docs.rs](https://docs.rs/flare-plugin-host)，包外的目录他们看不到。
+/// [docs.rs](https://docs.rs/flare-im-plugin-host)，包外的目录他们看不到。
 pub mod docs {
     /// 平台与插件之间的线上契约：一条 RPC 的每个字段是什么意思。
     #[doc = include_str!("../docs/plugin-contract.md")]
@@ -43,4 +43,4 @@ pub mod docs {
     pub mod plugin_ddd_cqrs {}
 }
 
-pub use flare_plugin_protocol as protocol;
+pub use flare_im_plugin_protocol as protocol;

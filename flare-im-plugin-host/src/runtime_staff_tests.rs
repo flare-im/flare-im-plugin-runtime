@@ -6,7 +6,7 @@ use flare_grpc_proto::capability::{
     GenericResponse,
     plugin_host_bridge_server::{PluginHostBridge, PluginHostBridgeServer},
 };
-use flare_plugin_protocol::{
+use flare_im_plugin_protocol::{
     invocation::{
         PLUGIN_RUNTIME_HEADER, PluginCallClaims, PluginCallSigner, PluginRuntimeVerifier,
         PluginStaffCallClaims, plugin_permission,
@@ -21,7 +21,7 @@ const PLUGIN: &str = "example.admin";
 
 #[tokio::test]
 async fn organization_calls_need_explicit_signed_scope_and_trusted_owner() {
-    use flare_plugin_protocol::invocation::PluginAdminScope;
+    use flare_im_plugin_protocol::invocation::PluginAdminScope;
     let mut raw: serde_json::Value = serde_json::from_slice(&manifest()).unwrap();
     raw["admin"]["operations"][0]["scope"] = json!("organization");
     let f = fixture_with(serde_json::to_vec(&raw).unwrap(), None);

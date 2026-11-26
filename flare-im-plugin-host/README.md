@@ -1,4 +1,4 @@
-# flare-plugin-host
+# flare-im-plugin-host
 
 English · [中文](README.zh-CN.md)
 
@@ -7,7 +7,7 @@ The process SDK for Flare plugins: serves the tenant state Core delivers, verifi
 ## Installation
 
 ```toml
-flare-plugin-host = "0.1.1"
+flare-im-plugin-host = "0.1.1"
 ```
 
 ## Shared runtime
@@ -20,7 +20,7 @@ For business calls, use `verify_user_call(request, &runtime)` to verify the inde
 
 ## Plugin server structure
 
-Business plugin servers follow the [DDD + CQRS standard](docs/plugin-ddd-cqrs.md): domain, application (separate command and query handlers), infrastructure and interface layers, with the shared skeleton from `flare-plugin-kit`.
+Business plugin servers follow the [DDD + CQRS standard](docs/plugin-ddd-cqrs.md): domain, application (separate command and query handlers), infrastructure and interface layers, with the shared skeleton from `flare-im-plugin-kit`.
 
 ## Staff calls and runtime writes
 

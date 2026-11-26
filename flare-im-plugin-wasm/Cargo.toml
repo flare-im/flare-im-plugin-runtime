@@ -1,5 +1,5 @@
 [package]
-name = "flare-plugin-wasm"
+name = "flare-im-plugin-wasm"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.94.0"
@@ -7,8 +7,8 @@ license = "Apache-2.0"
 description = "Bounded, capability-only server WASM runtime for Flare plugins"
 
 [dependencies]
-flare-plugin-host = { path = "../flare-plugin-host" }
-flare-plugin-protocol = { path = "../../flare-im-plugin-sdk/flare-plugin-protocol" }
+flare-im-plugin-host = { path = "../flare-im-plugin-host" }
+flare-im-plugin-protocol = { path = "../../flare-im-plugin-sdk/flare-im-plugin-protocol" }
 flare-grpc-proto = { path = "../../flare-im-protocol-grpc" }
 wasmi = { version = "=2.0.0", default-features = false, features = ["std", "validate", "stable", "deterministic"] }
 serde = { version = "1", features = ["derive"] }

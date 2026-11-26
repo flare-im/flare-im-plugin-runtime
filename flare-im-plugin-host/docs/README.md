@@ -10,12 +10,12 @@
 | 搞清楚平台和插件之间到底传什么 | [插件契约](./plugin-contract.md) |
 | 从零做一个插件 | [自己开发一个插件](./build-your-own-plugin.md) |
 | 按什么结构写插件服务端 | [插件服务端规范：DDD + CQRS](./plugin-ddd-cqrs.md) |
-| 查某个字段的确切语义 | [`flare-plugin-host` API 文档](https://docs.rs/flare-plugin-host) |
+| 查某个字段的确切语义 | [`flare-im-plugin-host` API 文档](https://docs.rs/flare-im-plugin-host) |
 
 ## 三分钟版本
 
 ```bash
-cargo add flare-plugin-host
+cargo add flare-im-plugin-host
 ```
 
 1. 实现 `ExtensionPlugin.Call`：一个 RPC，`(operation, JSON) -> JSON`。
@@ -23,4 +23,4 @@ cargo add flare-plugin-host
 3. 租户安装后 Core 下发状态；声明之外的调用到不了你的进程。
 
 三步的每一步都有一个不报错的失败方式，文档里逐条标了出来 ——
-这也是为什么建议用 `flare-plugin-host` 而不是手写票据校验。
+这也是为什么建议用 `flare-im-plugin-host` 而不是手写票据校验。
