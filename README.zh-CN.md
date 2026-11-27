@@ -29,8 +29,7 @@ Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-
 在仓根运行：
 
 ```sh
-cargo test --manifest-path flare-im-plugin-host/Cargo.toml
-cargo test --manifest-path flare-im-plugin-wasm/Cargo.toml
+cargo test --workspace
 ```
 
 PostgreSQL 测试默认忽略。和 CI 一样，用 `-- --include-ignored --test-threads=1` 运行，并让 `FLARE_PLUGIN_TEST_DATABASE_URL` 指向自己拥有、名为 `flare_plugin_test_*` 且注释为 `flare-plugin-owned/v1` 的数据库。手动验证 registry 打包（`verify_registry`）时，需要 crates.io 上存在对应版本的 `flare-im-plugin-protocol`。

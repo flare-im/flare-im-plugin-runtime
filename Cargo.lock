@@ -747,6 +747,7 @@ name = "flare-im-plugin-host"
 version = "0.1.1"
 dependencies = [
  "base64",
+ "ed25519-dalek",
  "flare-grpc-proto",
  "flare-im-plugin-protocol",
  "flare-server-core",
@@ -756,6 +757,7 @@ dependencies = [
  "sqlx",
  "thiserror",
  "tokio",
+ "tokio-stream",
  "tonic",
  "tracing",
 ]

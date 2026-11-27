@@ -28,8 +28,7 @@ The protobuf compiler must be on PATH.
 From the repository root:
 
 ```sh
-cargo test --manifest-path flare-im-plugin-host/Cargo.toml
-cargo test --manifest-path flare-im-plugin-wasm/Cargo.toml
+cargo test --workspace
 ```
 
 The PostgreSQL tests are ignored by default. Run them with `-- --include-ignored --test-threads=1` and `FLARE_PLUGIN_TEST_DATABASE_URL` pointing at a database you own, named `flare_plugin_test_*` and commented `flare-plugin-owned/v1`, as the CI workflow does. The manual registry packaging check (`verify_registry`) requires the matching `flare-im-plugin-protocol` crate to be available on crates.io.

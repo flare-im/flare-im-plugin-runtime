@@ -15,8 +15,8 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
 
-# 本仓没有根 Cargo.toml —— 它是说明壳，每个插件是自成一体的 crate。
-# 所以每个 job 都要 cd 进具体 crate，别在仓根跑 cargo。
+# 仓根 Cargo.toml 是本仓唯一的 workspace（宿主接入库 + WASM 运行时），共用一份 Cargo.lock。
+# 检查在仓根跑整个 workspace；发布相关的 job 进 flare-im-plugin-host 目录只验它。
 # flare-im-plugin-call-server 有自己的远端且被本仓 gitignore，不在这里构建。
 defaults:
   run:
@@ -24,12 +24,8 @@ defaults:
 
 jobs:
   check:
-    name: Check ${{ matrix.crate }}
+    name: Check workspace
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        crate: [flare-im-plugin-host, flare-im-plugin-wasm]
     services:
       postgres:
         image: postgres:16
@@ -45,7 +41,7 @@ jobs:
           --health-retries 10
     defaults:
       run:
-        working-directory: ${{ matrix.crate }}
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,7 +79,7 @@ jobs:
       # --all-targets 是必须的：examples/tests 不在默认目标里，
       # 本仓曾因此让一个加了字段后没跟上的 example 长期编不过而无人发现。
       - name: clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Test with an owned database
         env:
@@ -91,12 +87,12 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d postgres             -c "COMMENT ON DATABASE flare_plugin_test_devkit IS 'flare-plugin-owned/v1'"
-          cargo test --locked --all-targets -- --include-ignored --test-threads=1
+          cargo test --locked --workspace --all-targets -- --include-ignored --test-threads=1
 
       # 文档里的代码片段会被 rustdoc 当 doctest 编译。
       # 这是文档腐坏唯一的自动信号：API 改了名而文档没跟上，这里会红。
       - name: doctest
-        run: cargo test --locked --doc
+        run: cargo test --locked --workspace --doc
 
   publishable:
     if: github.event_name == 'workflow_dispatch' && inputs.verify_registry
