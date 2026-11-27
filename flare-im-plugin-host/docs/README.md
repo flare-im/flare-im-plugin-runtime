@@ -18,7 +18,7 @@
 cargo add flare-im-plugin-host
 ```
 
-1. 实现 `ExtensionPlugin.Call`：一个 RPC，`(operation, JSON) -> JSON`。
+1. 实现 `ExtensionPluginService.Call`：一个 RPC，`(operation, JSON) -> JSON`。
 2. 运维把部署登记到 Core；Manifest 声明的 operation 就是调用面。
 3. 租户安装后 Core 下发状态；声明之外的调用到不了你的进程。
 

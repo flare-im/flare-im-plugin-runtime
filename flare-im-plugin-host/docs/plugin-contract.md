@@ -1,6 +1,6 @@
 # 插件线上合同
 
-gRPC 插件实现 `flare.capability.v1.ExtensionPlugin/Call`。`GenericRequest` 带 operation、payload、request id 和诊断 metadata；`GenericResponse` 带 ok、payload、结构化错误和 request id。业务字段由版本化 operation schema 定义，Core 不解析插件业务含义。
+gRPC 插件实现 `flare.capability.v1.ExtensionPluginService/Call`。`GenericRequest` 带 operation、payload、request id 和诊断 metadata；`GenericResponse` 带 ok、payload、结构化错误和 request id。业务字段由版本化 operation schema 定义，Core 不解析插件业务含义。
 
 ## 身份与权限
 

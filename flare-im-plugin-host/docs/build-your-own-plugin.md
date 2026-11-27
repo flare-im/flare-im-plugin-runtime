@@ -6,7 +6,7 @@
 2. 运行 `flare-plugin check <dir>`。它用 `PluginManifest::from_json` 校验语义（权限引用、重复 operation、API 兼容与依赖范围），输出警告和推导出的插件类型。
 3. 可信发布流程生成制品摘要，写进 `artifact`。图标和截图放进 `assets/`，`pack` 把它们的摘要写进所签的 Manifest，磁盘上的文件不变。运行 `flare-plugin pack <dir> --key publisher.pem --key-id <id>`：用独立发布者密钥对精确清单字节签名，写出 `<pluginId>-<version>.fpkg`。相同目录和密钥得到逐字节相同的包。
 4. 运行 `flare-plugin publish <file> --url <控制台地址>`，令牌放在 `FLARE_PLUGIN_TOKEN`，需要 `plugins:catalog:write`；也可以在控制台版本页选择文件上传。平台 `PublisherTrustStore` 验签后获得 `VerifiedManifest`，素材入库，`PluginRegistry` 固定版本和依赖摘要。版本登记后不上架，上架是单独的操作。
-5. 实现 `ExtensionPlugin.Call`，只处理声明的 operation。上下文必须来自 `PluginRuntimeHost` 校验的 `x-flare-plugin-call`，并使用返回的配置快照；metadata 中的 tenant/user 仅用于诊断。
+5. 实现 `ExtensionPluginService.Call`，只处理声明的 operation。上下文必须来自 `PluginRuntimeHost` 校验的 `x-flare-plugin-call`，并使用返回的配置快照；metadata 中的 tenant/user 仅用于诊断。
 6. 组合 `PluginRuntimeHost` 与 `PluginRuntimeServer`，提供租户配置 validator，与业务服务共用 listener。使用发布者验签后的 Manifest 和平台登记的 deployment 绑定。
 7. 宿主仅持有发布者、平台控制和独立调用 signer 的公钥。平台审批及配置由既有 scheduler 投递；业务处理器使用 `verify_user_call`。诊断注册是可选路径，不授予业务调用权。
 8. 平台发布、依赖校验、租户申请/审批、配置和启用独立执行。注册成功不等于批准，也不能绕过用户 operation 权限。
@@ -58,7 +58,7 @@ openssl pkey -in publisher.pem -pubout -outform DER | tail -c 32 | base64
 
 ## Hook 服务
 
-Hook 不是插件，不走打包和发布。运行 `flare-plugin new hook spam-filter` 生成一个只实现 `HookPlugin.Call` 的 `pre_send` 服务，在 `Hook::pre_send` 里写规则。生成的 `hooks.toml` 是部署配置样例；平台和应用的 Hook 在控制台配置。
+Hook 不是插件，不走打包和发布。运行 `flare-plugin new hook spam-filter` 生成一个只实现 `HookPluginService.Call` 的 `pre_send` 服务，在 `Hook::pre_send` 里写规则。生成的 `hooks.toml` 是部署配置样例；平台和应用的 Hook 在控制台配置。
 
 ## 读取当前会话资源
 
@@ -74,7 +74,7 @@ Hook 不是插件，不走打包和发布。运行 `flare-plugin new hook spam-f
 
 ## 管理页与员工调用
 
-管理面在 manifest 顶层 `admin` 段声明：`admin.permissions`（员工权限，授予码 `plugin:<pluginId>:<permission>`）、`admin.operations`（即 `PluginManifest::admin_operations()`，每条声明 `mode`、所需权限，写操作按需 `requiresReason` 与 `auditTarget`）、`admin.pages` 与 `admin.navigation`。员工在控制台操作时，Core `dispatch_admin` 核对员工持有该操作声明的码、`requiresReason` 的操作带了原因，再签发员工票据，仍经 `ExtensionPlugin.Call` 的 `x-flare-plugin-call` 送达，不带会话和 user_id。
+管理面在 manifest 顶层 `admin` 段声明：`admin.permissions`（员工权限，授予码 `plugin:<pluginId>:<permission>`）、`admin.operations`（即 `PluginManifest::admin_operations()`，每条声明 `mode`、所需权限，写操作按需 `requiresReason` 与 `auditTarget`）、`admin.pages` 与 `admin.navigation`。员工在控制台操作时，Core `dispatch_admin` 核对员工持有该操作声明的码、`requiresReason` 的操作带了原因，再签发员工票据，仍经 `ExtensionPluginService.Call` 的 `x-flare-plugin-call` 送达，不带会话和 user_id。
 
 业务处理器按 operation 选择校验：管理操作用 `flare_im_plugin_host::verify_staff_call(&request, &host).await?`，其余用 `verify_user_call`。`verify_staff_call` 的部署、版本、Manifest 摘要、request id、grant 修订号、配置摘要与启用校验和用户票据相同，并要求操作属于 `admin_operations()`、权限码等于该操作声明的码、声明 `requiresReason` 的操作带着原因。用户票据调用管理操作、员工票据调用普通操作都会被拒绝。返回的 `VerifiedPluginStaff` 只按租户授权，实体 ID 由输入给出，插件仍须核对租户归属；`reason` 是员工填写的原因，供插件写自己的业务审计。
 

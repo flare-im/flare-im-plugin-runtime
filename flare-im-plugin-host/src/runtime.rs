@@ -4,7 +4,7 @@
 use crate::{VerifiedPluginStaff, VerifiedPluginSystem, VerifiedPluginUser};
 use flare_grpc_proto::capability::{
     GenericRequest, PluginRuntimeInspectRequest, PluginRuntimeInspectResponse, PluginTenantState,
-    PluginTenantStateAck, plugin_runtime_server::PluginRuntime,
+    PluginTenantStateAck, plugin_runtime_service_server::PluginRuntimeService,
 };
 use flare_im_plugin_protocol::{
     invocation::{
@@ -327,7 +327,8 @@ impl PluginRuntimeHost {
                 a.operations
                     .iter()
                     .filter(|op| {
-                        op.scope == flare_im_plugin_protocol::admin::AdminOperationScope::Organization
+                        op.scope
+                            == flare_im_plugin_protocol::admin::AdminOperationScope::Organization
                     })
                     .map(|op| op.id.clone())
                     .collect()
@@ -1094,7 +1095,7 @@ impl PluginRuntimeHost {
     }
 }
 #[tonic::async_trait]
-impl PluginRuntime for PluginRuntimeHost {
+impl PluginRuntimeService for PluginRuntimeHost {
     async fn inspect(
         &self,
         _: Request<PluginRuntimeInspectRequest>,

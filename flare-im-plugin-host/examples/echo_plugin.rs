@@ -7,10 +7,10 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use flare_grpc_proto::capability::extension_plugin_server::{
-    ExtensionPlugin, ExtensionPluginServer,
+use flare_grpc_proto::capability::extension_plugin_service_server::{
+    ExtensionPluginService, ExtensionPluginServiceServer,
 };
-use flare_grpc_proto::capability::plugin_runtime_server::PluginRuntimeServer;
+use flare_grpc_proto::capability::plugin_runtime_service_server::PluginRuntimeServiceServer;
 use flare_grpc_proto::capability::{GenericRequest, GenericResponse};
 use flare_im_plugin_host::PluginRuntimeHost;
 use tonic::{Request, Response, Status, transport::Server};
@@ -23,7 +23,7 @@ struct EchoPlugin {
 }
 
 #[tonic::async_trait]
-impl ExtensionPlugin for EchoPlugin {
+impl ExtensionPluginService for EchoPlugin {
     async fn call(
         &self,
         request: Request<GenericRequest>,
@@ -106,8 +106,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .timeout(std::time::Duration::from_secs(30))
                 .concurrency_limit_per_connection(64)
                 .max_concurrent_streams(Some(64))
-                .add_service(PluginRuntimeServer::new(runtime.clone()))
-                .add_service(ExtensionPluginServer::new(plugin))
+                .add_service(PluginRuntimeServiceServer::new(runtime.clone()))
+                .add_service(ExtensionPluginServiceServer::new(plugin))
                 .serve_with_shutdown(listen, async move {
                     let _ = stop.await;
                 })

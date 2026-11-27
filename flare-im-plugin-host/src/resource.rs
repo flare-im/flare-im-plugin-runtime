@@ -9,7 +9,8 @@
 //!   tenant, while the grant is enabled.
 use crate::{PluginRuntimeHost, RuntimeWrite, VerifiedPluginUser};
 use flare_grpc_proto::capability::{
-    GenericRequest, GenericResponse, plugin_host_bridge_client::PluginHostBridgeClient,
+    GenericRequest, GenericResponse,
+    plugin_host_bridge_service_client::PluginHostBridgeServiceClient,
 };
 use flare_im_plugin_protocol::{
     invocation::{PLUGIN_CALL_HEADER, PLUGIN_RUNTIME_HEADER},
@@ -28,7 +29,7 @@ mod realtime;
 const BRIDGE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[derive(Clone)]
-pub struct HostResourceClient(PluginHostBridgeClient<Channel>);
+pub struct HostResourceClient(PluginHostBridgeServiceClient<Channel>);
 impl HostResourceClient {
     pub async fn connect(authority: &str) -> Result<Self, Status> {
         if !flare_im_plugin_protocol::runtime::valid_grpc_authority(authority) {
@@ -36,7 +37,7 @@ impl HostResourceClient {
         }
         let client = tokio::time::timeout(
             BRIDGE_DEADLINE,
-            PluginHostBridgeClient::connect(authority.to_owned()),
+            PluginHostBridgeServiceClient::connect(authority.to_owned()),
         )
         .await
         .map_err(|_| Status::deadline_exceeded("host bridge connection deadline"))?

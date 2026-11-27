@@ -30,7 +30,9 @@ impl ServiceDirectory for Directory {
 }
 struct Target(PluginCallVerifier);
 #[tonic::async_trait]
-impl flare_grpc_proto::capability::extension_plugin_server::ExtensionPlugin for Target {
+impl flare_grpc_proto::capability::extension_plugin_service_server::ExtensionPluginService
+    for Target
+{
     async fn call(
         &self,
         request: Request<GenericRequest>,
@@ -72,7 +74,7 @@ async fn event_origin_delegates_only_signed_actor_conversation_and_current_appro
     let server = tokio::spawn(
         tonic::transport::Server::builder()
             .add_service(
-                flare_grpc_proto::capability::extension_plugin_server::ExtensionPluginServer::new(
+                flare_grpc_proto::capability::extension_plugin_service_server::ExtensionPluginServiceServer::new(
                     Target(verifier.clone()),
                 ),
             )

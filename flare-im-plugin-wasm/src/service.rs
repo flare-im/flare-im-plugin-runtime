@@ -1,7 +1,7 @@
 //! The same PluginRuntime control API and invocation tickets as gRPC plugins.
 use crate::*;
 use flare_grpc_proto::capability::{
-    GenericRequest, GenericResponse, extension_plugin_server::ExtensionPlugin,
+    GenericRequest, GenericResponse, extension_plugin_service_server::ExtensionPluginService,
 };
 use flare_im_plugin_host::{PluginRuntimeHost, resource::HostResourceClient};
 use tonic::{Request, Response, Status};
@@ -37,7 +37,7 @@ impl WasmPluginService {
     }
 }
 #[tonic::async_trait]
-impl ExtensionPlugin for WasmPluginService {
+impl ExtensionPluginService for WasmPluginService {
     async fn call(
         &self,
         request: Request<GenericRequest>,

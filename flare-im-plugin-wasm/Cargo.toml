@@ -25,4 +25,4 @@ ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
 base64 = "0.22"
 tokio-stream = { version = "0.1", features = ["net"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres"] }
-flare-server-core = { path = "../../flare-im-server-runtime", features = ["grpc"] }
+flare-im-server-runtime = { path = "../../flare-im-server-runtime", features = ["grpc"] }

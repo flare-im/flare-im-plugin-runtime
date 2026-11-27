@@ -83,8 +83,8 @@ fn checked(
 mod tests {
     use super::*;
     use crate::runtime::PluginRuntimeHost;
-    use flare_grpc_proto::capability::plugin_host_bridge_server::{
-        PluginHostBridge, PluginHostBridgeServer,
+    use flare_grpc_proto::capability::plugin_host_bridge_service_server::{
+        PluginHostBridgeService, PluginHostBridgeServiceServer,
     };
     use flare_im_plugin_protocol::invocation::{PluginRuntimeSigner, PluginRuntimeVerifier};
     use serde_json::json;
@@ -97,7 +97,7 @@ mod tests {
         seen: Arc<Mutex<Vec<(String, RealtimeDelivery)>>>,
     }
     #[tonic::async_trait]
-    impl PluginHostBridge for Bridge {
+    impl PluginHostBridgeService for Bridge {
         async fn call(
             &self,
             request: Request<GenericRequest>,
@@ -187,7 +187,7 @@ mod tests {
             .unwrap();
         let server = tokio::spawn(
             tonic::transport::Server::builder()
-                .add_service(PluginHostBridgeServer::new(Bridge {
+                .add_service(PluginHostBridgeServiceServer::new(Bridge {
                     verifier,
                     seen: seen.clone(),
                 }))

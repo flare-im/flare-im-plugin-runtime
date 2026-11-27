@@ -620,14 +620,14 @@ async fn data_tickets_bind_purpose_body_grant_and_revision() {
 #[tokio::test]
 async fn inspect_reports_the_data_protocol_only_when_the_binary_declares_it() {
     let (host, _) = fixture();
-    let plain = PluginRuntime::inspect(&host, Request::new(PluginRuntimeInspectRequest {}))
+    let plain = PluginRuntimeService::inspect(&host, Request::new(PluginRuntimeInspectRequest {}))
         .await
         .unwrap()
         .into_inner();
     assert!(plain.protocols.is_empty());
     let (host, _) = fixture();
     let host = host.with_data_protocol().unwrap();
-    let info = PluginRuntime::inspect(&host, Request::new(PluginRuntimeInspectRequest {}))
+    let info = PluginRuntimeService::inspect(&host, Request::new(PluginRuntimeInspectRequest {}))
         .await
         .unwrap()
         .into_inner();

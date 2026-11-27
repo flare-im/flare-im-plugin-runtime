@@ -2,9 +2,11 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use flare_grpc_proto::capability::{
-    GenericRequest, PluginTenantState, extension_plugin_client::ExtensionPluginClient,
-    extension_plugin_server::ExtensionPluginServer, plugin_runtime_client::PluginRuntimeClient,
-    plugin_runtime_server::PluginRuntimeServer,
+    GenericRequest, PluginTenantState,
+    extension_plugin_service_client::ExtensionPluginServiceClient,
+    extension_plugin_service_server::ExtensionPluginServiceServer,
+    plugin_runtime_service_client::PluginRuntimeServiceClient,
+    plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
 use flare_im_plugin_host::{PluginRuntimeHost, state_store::PostgresTenantStateStore};
 use flare_im_plugin_protocol::{
@@ -166,8 +168,8 @@ impl Server {
         let service = WasmPluginService::new(host.clone(), sandbox, None).unwrap();
         let work = tokio::spawn(
             tonic::transport::Server::builder()
-                .add_service(PluginRuntimeServer::new(host))
-                .add_service(ExtensionPluginServer::new(service))
+                .add_service(PluginRuntimeServiceServer::new(host))
+                .add_service(ExtensionPluginServiceServer::new(service))
                 .serve_with_incoming_shutdown(
                     tokio_stream::wrappers::TcpListenerStream::new(listener),
                     async {
@@ -207,7 +209,7 @@ async fn invoke_channel(
     channel: Channel,
     request: Request<GenericRequest>,
 ) -> Result<Value, Status> {
-    let response = ExtensionPluginClient::new(channel)
+    let response = ExtensionPluginServiceClient::new(channel)
         .call(request)
         .await?
         .into_inner();
@@ -246,7 +248,7 @@ async fn wasm_owned_postgres_signed_replicas_lifecycle_and_tenant_isolation() {
     let b_host = fixture.host(pool.clone());
     let a = Server::start(a_host.clone(), fixture.sandbox.clone()).await;
     let b = Server::start(b_host.clone(), fixture.sandbox.clone()).await;
-    let mut control = PluginRuntimeClient::new(a.channel.clone());
+    let mut control = PluginRuntimeServiceClient::new(a.channel.clone());
     assert!(invoke(&b, fixture.call("201", 1)).await.is_err());
     control
         .apply_tenant(fixture.control(fixture.state("201", 1, false)))
@@ -293,7 +295,7 @@ async fn wasm_owned_postgres_signed_replicas_lifecycle_and_tenant_isolation() {
     let mut forged = fixture.call("201", 2);
     forged.get_mut().request_id = "different-request".into();
     assert!(invoke(&a, forged).await.is_err());
-    let mut control_b = PluginRuntimeClient::new(b.channel.clone());
+    let mut control_b = PluginRuntimeServiceClient::new(b.channel.clone());
     control_b
         .apply_tenant(fixture.control(fixture.state("201", 3, false)))
         .await
@@ -314,7 +316,7 @@ async fn wasm_owned_postgres_signed_replicas_lifecycle_and_tenant_isolation() {
     let restarted = Server::start(fixture.host(pool.clone()), fixture.sandbox.clone()).await;
     assert!(invoke(&restarted, fixture.call("201", 2)).await.is_err());
     assert!(invoke(&restarted, fixture.call("202", 1)).await.is_ok());
-    PluginRuntimeClient::new(restarted.channel.clone())
+    PluginRuntimeServiceClient::new(restarted.channel.clone())
         .apply_tenant(fixture.control(fixture.state("201", 4, true)))
         .await
         .unwrap();

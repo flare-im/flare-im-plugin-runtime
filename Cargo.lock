@@ -608,130 +608,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 
 [[package]]
-name = "flare-core-base"
-version = "1.1.1"
-dependencies = [
- "anyhow",
- "chrono",
- "prost",
- "redis",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "tokio",
- "tokio-util",
- "toml",
- "tonic",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "flare-core-infra"
-version = "1.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "base64",
- "chrono",
- "ed25519-dalek",
- "etcd-client",
- "flare-core-base",
- "hmac",
- "ipnet",
- "jsonwebtoken",
- "opentelemetry",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
- "rand 0.8.8",
- "redis",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "thiserror",
- "tokio",
- "tonic",
- "tracing",
- "tracing-log",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "flare-core-messaging"
-version = "1.1.1"
-dependencies = [
- "anyhow",
- "async-broadcast",
- "async-trait",
- "chrono",
- "flare-core-base",
- "flare-core-runtime",
- "futures",
- "futures-util",
- "prost",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-stream",
- "tokio-util",
- "tonic",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "flare-core-runtime"
-version = "1.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "chrono",
- "flare-core-base",
- "futures",
- "num_cpus",
- "serde",
- "thiserror",
- "tokio",
- "tokio-stream",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "flare-core-transport"
-version = "1.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "base64",
- "chrono",
- "flare-core-base",
- "flare-core-infra",
- "flare-core-runtime",
- "futures",
- "http",
- "prost",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-stream",
- "tonic",
- "tower",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "flare-grpc-proto"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "flare-proto",
  "prost",
@@ -750,7 +628,7 @@ dependencies = [
  "ed25519-dalek",
  "flare-grpc-proto",
  "flare-im-plugin-protocol",
- "flare-server-core",
+ "flare-im-server-runtime",
  "prost-types",
  "serde",
  "serde_json",
@@ -786,7 +664,7 @@ dependencies = [
  "flare-grpc-proto",
  "flare-im-plugin-host",
  "flare-im-plugin-protocol",
- "flare-server-core",
+ "flare-im-server-runtime",
  "jsonschema",
  "prost-types",
  "serde",
@@ -801,6 +679,139 @@ dependencies = [
 ]
 
 [[package]]
+name = "flare-im-server-runtime"
+version = "1.1.1"
+dependencies = [
+ "flare-im-server-runtime-base",
+ "flare-im-server-runtime-infra",
+ "flare-im-server-runtime-messaging",
+ "flare-im-server-runtime-runtime",
+ "flare-im-server-runtime-transport",
+]
+
+[[package]]
+name = "flare-im-server-runtime-base"
+version = "1.1.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "prost",
+ "redis",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tonic",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "flare-im-server-runtime-infra"
+version = "1.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64",
+ "chrono",
+ "ed25519-dalek",
+ "etcd-client",
+ "flare-im-server-runtime-base",
+ "hmac",
+ "ipnet",
+ "jsonwebtoken",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "rand 0.8.8",
+ "redis",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror",
+ "tokio",
+ "tonic",
+ "tracing",
+ "tracing-log",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "flare-im-server-runtime-messaging"
+version = "1.1.1"
+dependencies = [
+ "anyhow",
+ "async-broadcast",
+ "async-trait",
+ "chrono",
+ "flare-im-server-runtime-base",
+ "flare-im-server-runtime-runtime",
+ "futures",
+ "futures-util",
+ "prost",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tonic",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "flare-im-server-runtime-runtime"
+version = "1.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "flare-im-server-runtime-base",
+ "futures",
+ "num_cpus",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "flare-im-server-runtime-transport"
+version = "1.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64",
+ "chrono",
+ "flare-im-server-runtime-base",
+ "flare-im-server-runtime-infra",
+ "flare-im-server-runtime-runtime",
+ "futures",
+ "http",
+ "prost",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "flare-proto"
 version = "2.2.0"
 dependencies = [
@@ -808,17 +819,6 @@ dependencies = [
  "prost-build",
  "prost-types",
  "protoc-bin-vendored",
-]
-
-[[package]]
-name = "flare-server-core"
-version = "1.1.1"
-dependencies = [
- "flare-core-base",
- "flare-core-infra",
- "flare-core-messaging",
- "flare-core-runtime",
- "flare-core-transport",
 ]
 
 [[package]]

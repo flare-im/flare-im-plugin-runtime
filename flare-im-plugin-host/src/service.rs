@@ -10,7 +10,7 @@ use crate::protocol::{
 };
 use crate::{PluginRuntimeHost, VerifiedPluginUser};
 use flare_grpc_proto::capability::{
-    GenericRequest, extension_plugin_client::ExtensionPluginClient,
+    GenericRequest, extension_plugin_service_client::ExtensionPluginServiceClient,
 };
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -340,11 +340,12 @@ impl PluginServiceRouter {
             .sign_service(&claims, now)
             .map_err(|_| denied())?;
         // Only the operator-owned authority in the authenticated projection is used.
-        let mut client = ExtensionPluginClient::connect(target.deployment.grpc_authority.clone())
-            .await
-            .map_err(|_| Status::unavailable("target service unavailable"))?
-            .max_decoding_message_size(MAX_RESOURCE_BYTES)
-            .max_encoding_message_size(MAX_SERVICE_REQUEST_BYTES + 4096);
+        let mut client =
+            ExtensionPluginServiceClient::connect(target.deployment.grpc_authority.clone())
+                .await
+                .map_err(|_| Status::unavailable("target service unavailable"))?
+                .max_decoding_message_size(MAX_RESOURCE_BYTES)
+                .max_encoding_message_size(MAX_SERVICE_REQUEST_BYTES + 4096);
         let mut call = Request::new(GenericRequest {
             operation: request.operation,
             request_id: request_id.into(),

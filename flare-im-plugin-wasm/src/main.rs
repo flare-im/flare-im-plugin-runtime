@@ -1,5 +1,6 @@
 use flare_grpc_proto::capability::{
-    extension_plugin_server::ExtensionPluginServer, plugin_runtime_server::PluginRuntimeServer,
+    extension_plugin_service_server::ExtensionPluginServiceServer,
+    plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
 use flare_im_plugin_host::{
     PluginRuntimeHost, resource::HostResourceClient, runtime::ConfigurationValidator, serve_bounded,
@@ -37,9 +38,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     serve_bounded(host, Duration::from_secs(30), move |stop| async move {
         tonic::transport::Server::builder()
             .timeout(Duration::from_secs(30))
-            .add_service(PluginRuntimeServer::new(control))
+            .add_service(PluginRuntimeServiceServer::new(control))
             .add_service(
-                ExtensionPluginServer::new(service)
+                ExtensionPluginServiceServer::new(service)
                     .max_decoding_message_size(32768)
                     .max_encoding_message_size(66560),
             )

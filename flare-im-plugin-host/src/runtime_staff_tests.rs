@@ -4,7 +4,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use flare_grpc_proto::capability::{
     GenericResponse,
-    plugin_host_bridge_server::{PluginHostBridge, PluginHostBridgeServer},
+    plugin_host_bridge_service_server::{PluginHostBridgeService, PluginHostBridgeServiceServer},
 };
 use flare_im_plugin_protocol::{
     invocation::{
@@ -617,7 +617,7 @@ fn runtime_signer_environment_values() {
 /// received bytes and answers with the publish view.
 struct Bridge(PluginRuntimeVerifier);
 #[tonic::async_trait]
-impl PluginHostBridge for Bridge {
+impl PluginHostBridgeService for Bridge {
     async fn call(
         &self,
         request: Request<GenericRequest>,
@@ -683,7 +683,7 @@ async fn host_resource_client_publishes_entity_state_under_the_runtime_credentia
         .unwrap();
     let server = tokio::spawn(
         tonic::transport::Server::builder()
-            .add_service(PluginHostBridgeServer::new(Bridge(verifier)))
+            .add_service(PluginHostBridgeServiceServer::new(Bridge(verifier)))
             .serve(address),
     );
     let authority = format!("http://{address}");
