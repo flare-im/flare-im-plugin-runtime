@@ -684,8 +684,8 @@ version = "1.1.1"
 dependencies = [
  "flare-im-server-runtime-base",
  "flare-im-server-runtime-infra",
- "flare-im-server-runtime-messaging",
  "flare-im-server-runtime-lifecycle",
+ "flare-im-server-runtime-messaging",
  "flare-im-server-runtime-transport",
 ]
 
@@ -745,6 +745,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "flare-im-server-runtime-lifecycle"
+version = "1.1.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "flare-im-server-runtime-base",
+ "futures",
+ "num_cpus",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "flare-im-server-runtime-messaging"
 version = "1.1.1"
 dependencies = [
@@ -764,24 +782,6 @@ dependencies = [
  "tokio-stream",
  "tokio-util",
  "tonic",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "flare-im-server-runtime-lifecycle"
-version = "1.1.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "chrono",
- "flare-im-server-runtime-base",
- "futures",
- "num_cpus",
- "serde",
- "thiserror",
- "tokio",
- "tokio-stream",
  "tracing",
  "uuid",
 ]
