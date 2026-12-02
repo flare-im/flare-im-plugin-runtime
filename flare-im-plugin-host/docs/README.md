@@ -9,7 +9,7 @@
 | 直接看能跑的代码 | [`examples/echo_plugin.rs`](../examples/echo_plugin.rs)（约 130 行，`cargo run --example echo_plugin`） |
 | 搞清楚平台和插件之间到底传什么 | [插件契约](./plugin-contract.md) |
 | 从零做一个插件 | [自己开发一个插件](./build-your-own-plugin.md) |
-| 按什么结构写插件服务端 | [插件服务端规范：DDD + CQRS](./plugin-ddd-cqrs.md) |
+| 按什么结构写插件服务端 | [开发规范](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md) |
 | 查某个字段的确切语义 | [`flare-im-plugin-host` API 文档](https://docs.rs/flare-im-plugin-host) |
 
 ## 三分钟版本

@@ -37,10 +37,6 @@ pub mod docs {
     /// 可运行示例 `echo_plugin` 的说明（`cargo run --example echo_plugin`）。
     #[doc = include_str!("../docs/echo-plugin.md")]
     pub mod echo_plugin {}
-
-    /// 插件服务端规范：DDD + CQRS 的铁律、目录结构、用例流与共享状态约定。
-    #[doc = include_str!("../docs/plugin-ddd-cqrs.md")]
-    pub mod plugin_ddd_cqrs {}
 }
 
 pub use flare_im_plugin_protocol as protocol;

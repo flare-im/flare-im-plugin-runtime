@@ -20,7 +20,7 @@ For business calls, use `verify_user_call(request, &runtime)` to verify the inde
 
 ## Plugin server structure
 
-Business plugin servers follow the [DDD + CQRS standard](docs/plugin-ddd-cqrs.md): domain, application (separate command and query handlers), infrastructure and interface layers, with the shared skeleton from `flare-im-plugin-kit`.
+Business plugin servers follow the [development standard](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md): domain, application (separate command and query handlers), infrastructure and interface layers, with the shared skeleton from `flare-im-plugin-kit`.
 
 ## Staff calls and runtime writes
 

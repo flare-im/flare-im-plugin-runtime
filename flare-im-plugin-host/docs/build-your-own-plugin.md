@@ -1,6 +1,6 @@
 # 开发插件
 
-插件服务端必须按 [DDD + CQRS 规范](./plugin-ddd-cqrs.md) 组织：领域、用例（命令与查询分开）、基础设施、接口四层；公共骨架用 `flare-im-plugin-kit`。
+插件服务端必须按 [development standard](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md) 组织：领域、用例（命令与查询分开）、基础设施、接口四层；公共骨架用 `flare-im-plugin-kit`。
 
 1. 运行 `flare-plugin new plugin acme.poll` 生成插件目录，再改 `manifest.json`：稳定 ID、版本、capability/operation、最小权限与数据范围、依赖、事件、功能、UI 和卸载数据策略。安装方法见 [DevKit README](https://github.com/flare-im/flare-im-plugin-sdk/blob/main/README.zh-CN.md)。
 2. 运行 `flare-plugin check <dir>`。它用 `PluginManifest::from_json` 校验语义（权限引用、重复 operation、API 兼容与依赖范围），输出警告和推导出的插件类型。
