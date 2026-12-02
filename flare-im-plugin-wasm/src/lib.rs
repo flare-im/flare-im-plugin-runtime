@@ -38,7 +38,7 @@ pub enum SandboxError {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InvocationContext {
-    pub tenant_id: String,
+    pub app_id: String,
     pub user_id: String,
     pub request_id: String,
     pub conversation_id: Option<String>,

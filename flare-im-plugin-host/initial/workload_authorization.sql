@@ -1,7 +1,7 @@
 -- Explicit schema-owner upgrade for existing plugin-runtime stores.
--- No business grants are inferred/backfilled: a fresh signed ApplyTenant
+-- No business grants are inferred/backfilled: a fresh signed ApplyApp
 -- projection from the platform must authorize workload operations.
-ALTER TABLE plugin_runtime_tenants
+ALTER TABLE plugin_runtime_apps
   ADD COLUMN approved_operations text[] NOT NULL DEFAULT '{}' CHECK (cardinality(approved_operations) <= 512),
   ADD COLUMN permissions text[] NOT NULL DEFAULT '{}' CHECK (cardinality(permissions) <= 512),
   ADD COLUMN data_scopes text[] NOT NULL DEFAULT '{}' CHECK (cardinality(data_scopes) <= 512);

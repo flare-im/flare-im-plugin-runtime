@@ -3,7 +3,7 @@
 //! own durable state stays the truth. Under a user call's delegation the
 //! delivery must name the conversation the ticket is bound to; under this
 //! deployment's runtime credential (no call in flight: a deadline passing, a
-//! console change) any conversation of the tenant.
+//! console change) any conversation of the app.
 use super::*;
 use flare_im_plugin_protocol::resource::{RealtimeDelivery, RealtimeDeliveryView};
 
@@ -39,18 +39,18 @@ impl HostResourceClient {
         checked(&write, answer)
     }
 
-    /// Deliver `delivery` under the runtime credential of `tenant_id`'s grant
+    /// Deliver `delivery` under the runtime credential of `app_id`'s grant
     /// `grant_id` (see [`PluginRuntimeHost::sign_runtime_write`]).
     pub async fn deliver_realtime_as_runtime(
         &self,
         runtime: &PluginRuntimeHost,
-        tenant_id: &str,
+        app_id: &str,
         grant_id: &str,
         delivery: RealtimeDelivery,
     ) -> Result<RealtimeDeliveryView, Status> {
         let write = ResourceWriteRequest::RealtimeDeliver(delivery);
         let signed = runtime
-            .sign_runtime_write(tenant_id, grant_id, &write)
+            .sign_runtime_write(app_id, grant_id, &write)
             .await?;
         let answer = self.write(&signed).await?;
         checked(&write, answer)
@@ -165,7 +165,7 @@ mod tests {
 
     #[tokio::test]
     async fn runtime_deliveries_are_signed_for_the_exact_bytes_and_checked() {
-        use crate::state_store::TenantStateStore;
+        use crate::state_store::AppStateStore;
         let (host, store) = crate::runtime::status_fixture::host_with_store();
         let signer = PluginRuntimeSigner::new("runtime-key".into(), [93; 32]).unwrap();
         let verifier = PluginRuntimeVerifier::from_public_keys_json(
@@ -177,7 +177,7 @@ mod tests {
         .unwrap();
         let host: PluginRuntimeHost = host.with_runtime_signer(signer).unwrap();
         store
-            .apply(crate::runtime::status_fixture::tenant(&host, 1, true))
+            .apply(crate::runtime::status_fixture::app(&host, 1, true))
             .await
             .unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -240,7 +240,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        // No grant for this tenant here.
+        // No grant for this app here.
         assert!(
             client
                 .deliver_realtime_as_runtime(&host, "202", "grant-1", delivery(&["alice"]))

@@ -11,7 +11,7 @@ Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-
 
 | 目录 | 内容 |
 |---|---|
-| `flare-im-plugin-host/` | `flare-im-plugin-host` crate：服务 Core 下发的租户状态，校验 Core 签发的票据，访问宿主能力。`docs/` 是插件指南与契约，`examples/` 是 Echo 示例，`initial/` 是运行 schema 与授权。 |
+| `flare-im-plugin-host/` | `flare-im-plugin-host` crate：服务 Core 下发的应用状态，校验 Core 签发的票据，访问宿主能力。`docs/` 是插件指南与契约，`examples/` 是 Echo 示例，`initial/` 是运行 schema 与授权。 |
 | `flare-im-plugin-wasm/` | `flare-im-plugin-wasm` crate：建在宿主库之上、只开放声明能力的受限服务端 WASM 运行时。 |
 
 ## 同级仓库

@@ -6,7 +6,7 @@
 //!   this deployment's runtime credential (`x-flare-plugin-runtime`), for
 //!   changes no user call carries: a deadline passing, a console change. Core
 //!   accepts it only for an entity bound to a message of this plugin in that
-//!   tenant, while the grant is enabled.
+//!   app, while the grant is enabled.
 use crate::{PluginRuntimeHost, RuntimeWrite, VerifiedPluginUser};
 use flare_grpc_proto::capability::{
     GenericRequest, GenericResponse,
@@ -97,20 +97,20 @@ impl HostResourceClient {
     }
 
     /// Publish `state` for an entity of this plugin under the runtime
-    /// credential of `tenant_id`'s grant `grant_id` (see
+    /// credential of `app_id`'s grant `grant_id` (see
     /// [`PluginRuntimeHost::sign_runtime_write`]). `published`, `duplicate` and
     /// `stale` are all successes: Core keeps the highest version.
     pub async fn publish_entity_state(
         &self,
         runtime: &PluginRuntimeHost,
-        tenant_id: &str,
+        app_id: &str,
         grant_id: &str,
         state: SharedState,
     ) -> Result<EntityStatePublishView, Status> {
         let (entity, version) = (state.entity.clone(), state.version);
         let write = runtime
             .sign_runtime_write(
-                tenant_id,
+                app_id,
                 grant_id,
                 &ResourceWriteRequest::EntityStatePublish(state),
             )

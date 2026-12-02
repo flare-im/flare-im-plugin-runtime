@@ -1,6 +1,6 @@
 //! Generic trusted service router shared by Core and in-process acceptance rigs.
 //! The directory is the authenticated local control projection, never endpoint
-//! registration, a tenant URL, or the caller's claimed grant.
+//! registration, a app URL, or the caller's claimed grant.
 use crate::protocol::{
     authorization::PluginInvocation,
     invocation::{PluginCallSigner, PluginCallVerifier, PluginRuntimeVerifier},
@@ -20,8 +20,8 @@ use tonic::{Request, Status};
 pub const FEATURE_DISABLED: &str = "service feature disabled";
 #[tonic::async_trait]
 pub trait ServiceDirectory: Send + Sync {
-    async fn snapshot(&self, tenant: &str) -> Result<Arc<PluginRuntimeSnapshot>, Status>;
-    async fn check_policy(&self, tenant: &str, operation: &str) -> Result<(), Status>;
+    async fn snapshot(&self, app: &str) -> Result<Arc<PluginRuntimeSnapshot>, Status>;
+    async fn check_policy(&self, app: &str, operation: &str) -> Result<(), Status>;
     /// Shared admission ledger, keyed by the original Core request for member
     /// calls and by the signed workload request for recovery.
     async fn reserve_service(
@@ -92,11 +92,11 @@ impl PluginServiceRouter {
             return Err(denied());
         };
         request.validate().map_err(|_| denied())?;
-        let snapshot = self.directory.snapshot(&runtime.tenant_id).await?;
+        let snapshot = self.directory.snapshot(&runtime.app_id).await?;
         snapshot.validate(now).map_err(|_| denied())?;
         // Service authorization deliberately has a shorter stale-state window than
         // diagnostic/client catalogs. Control renews this projection at <= 10 seconds.
-        if snapshot.tenant_id != runtime.tenant_id
+        if snapshot.app_id != runtime.app_id
             || now.saturating_sub(snapshot.issued_at_ms) > MAX_SERVICE_TTL_MS
         {
             return Err(Status::unavailable("service projection stale"));
@@ -200,7 +200,7 @@ impl PluginServiceRouter {
                             .map_err(|_| denied())?;
                         // Internal adaptation only: this object is never signed or returned as a user credential.
                         crate::protocol::invocation::PluginCallClaims {
-                            tenant_id: event.tenant_id,
+                            app_id: event.app_id,
                             plugin_id: event.plugin_id,
                             plugin_version: event.plugin_version,
                             manifest_digest: event.manifest_digest,
@@ -217,7 +217,7 @@ impl PluginServiceRouter {
                         }
                     }
                 };
-                if user.tenant_id != runtime.tenant_id
+                if user.app_id != runtime.app_id
                     || user.plugin_id != runtime.plugin_id
                     || user.plugin_version != runtime.plugin_version
                     || user.manifest_digest != runtime.manifest_digest
@@ -243,14 +243,14 @@ impl PluginServiceRouter {
                     return Err(denied());
                 }
                 self.directory
-                    .check_policy(&runtime.tenant_id, &user.operation)
+                    .check_policy(&runtime.app_id, &user.operation)
                     .await?;
                 self.directory
-                    .check_policy(&runtime.tenant_id, &request.operation)
+                    .check_policy(&runtime.app_id, &request.operation)
                     .await?;
                 source
                     .authorize(&PluginInvocation {
-                        tenant_id: &runtime.tenant_id,
+                        app_id: &runtime.app_id,
                         actor_id: &user.actor_id,
                         operation: &user.operation,
                         actor_permissions: &source.grant.approved_permissions,
@@ -260,7 +260,7 @@ impl PluginServiceRouter {
                     .map_err(|_| denied())?;
                 target
                     .authorize(&PluginInvocation {
-                        tenant_id: &runtime.tenant_id,
+                        app_id: &runtime.app_id,
                         actor_id: &user.actor_id,
                         operation: &request.operation,
                         actor_permissions: &target.grant.approved_permissions,
@@ -314,7 +314,7 @@ impl PluginServiceRouter {
                 )
             };
         let claims = PluginServiceClaims {
-            tenant_id: runtime.tenant_id,
+            app_id: runtime.app_id,
             source: ServicePrincipal::projected(source),
             target: ServicePrincipal::projected(target),
             actor_id: actor,
@@ -409,7 +409,7 @@ impl PluginRuntimeHost {
 /// Current operator-projected installation used to settle existing obligations.
 #[derive(Clone, Copy)]
 pub struct ServiceRecoveryScope<'a> {
-    pub tenant_id: &'a str,
+    pub app_id: &'a str,
     pub grant_id: &'a str,
 }
 impl crate::resource::HostResourceClient {
@@ -431,7 +431,7 @@ impl crate::resource::HostResourceClient {
             actor_ticket: Some(caller.delegation.to_string()),
             input,
         };
-        self.send_service(runtime, caller.tenant_id(), caller.grant_id(), request)
+        self.send_service(runtime, caller.app_id(), caller.grant_id(), request)
             .await
     }
     pub async fn call_service(
@@ -451,7 +451,7 @@ impl crate::resource::HostResourceClient {
             actor_ticket: Some(caller.delegation.to_string()),
             input,
         };
-        self.send_service(runtime, &caller.tenant_id, &caller.grant_id, request)
+        self.send_service(runtime, &caller.app_id, &caller.grant_id, request)
             .await
     }
     pub async fn recover_service(
@@ -464,7 +464,7 @@ impl crate::resource::HostResourceClient {
         input: Value,
     ) -> Result<PluginServiceResponse, Status> {
         let grant = runtime
-            .current_grant_id(scope.tenant_id, scope.grant_id, true)
+            .current_grant_id(scope.app_id, scope.grant_id, true)
             .await?;
         let request = PluginServiceRequest {
             target_plugin_id: target.into(),
@@ -474,19 +474,19 @@ impl crate::resource::HostResourceClient {
             actor_ticket: None,
             input,
         };
-        self.send_service(runtime, scope.tenant_id, &grant, request)
+        self.send_service(runtime, scope.app_id, &grant, request)
             .await
     }
     async fn send_service(
         &self,
         runtime: &PluginRuntimeHost,
-        tenant: &str,
+        app: &str,
         grant: &str,
         request: PluginServiceRequest,
     ) -> Result<PluginServiceResponse, Status> {
         let write = runtime
             .sign_runtime_write(
-                tenant,
+                app,
                 grant,
                 &ResourceWriteRequest::ServiceDispatch(request),
             )

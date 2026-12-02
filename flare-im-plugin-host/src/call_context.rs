@@ -7,7 +7,7 @@ use flare_grpc_proto::capability::GenericRequest;
 use tonic::{Request, Status};
 #[derive(Clone)]
 pub struct VerifiedPluginUser {
-    pub tenant_id: String,
+    pub app_id: String,
     pub organization_id: Option<String>,
     pub user_id: String,
     pub request_id: String,
@@ -29,7 +29,7 @@ pub async fn verify_user_call(
 impl std::fmt::Debug for VerifiedPluginUser {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VerifiedPluginUser")
-            .field("tenant_id", &self.tenant_id)
+            .field("app_id", &self.app_id)
             .field("user_id", &self.user_id)
             .field("request_id", &self.request_id)
             .field("grant_id", &self.grant_id)
@@ -39,12 +39,12 @@ impl std::fmt::Debug for VerifiedPluginUser {
 }
 
 /// A tenant staff member invoking an admin operation (`admin.operations`) from
-/// the console, through Core `dispatch_admin`. Admin work is tenant-scoped: there is no
+/// the console, through Core `dispatch_admin`. Admin work is app-scoped: there is no
 /// conversation, and the entity is named in the input. The plugin still
 /// applies its own rules to every operation.
 #[derive(Clone)]
 pub struct VerifiedPluginStaff {
-    pub tenant_id: String,
+    pub app_id: String,
     /// Immutable owner of the application, independently projected by Catalog.
     pub organization_id: Option<String>,
     pub scope: crate::protocol::invocation::PluginAdminScope,
@@ -96,7 +96,7 @@ pub async fn verify_staff_call(
 impl std::fmt::Debug for VerifiedPluginStaff {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VerifiedPluginStaff")
-            .field("tenant_id", &self.tenant_id)
+            .field("app_id", &self.app_id)
             .field("staff_id", &self.staff_id)
             .field("operation", &self.operation)
             .field("request_id", &self.request_id)
@@ -114,7 +114,7 @@ impl std::fmt::Debug for VerifiedPluginStaff {
 /// refund the red packet).
 #[derive(Clone)]
 pub struct VerifiedPluginSystem {
-    pub tenant_id: String,
+    pub app_id: String,
     pub operation: String,
     pub entity: String,
     pub reason: String,
@@ -135,7 +135,7 @@ pub struct VerifiedPluginSystem {
 /// and [`verify_staff_call`] refuse lifecycle operations.
 ///
 /// When this deployment's projection does not match the ticket (another grant
-/// revision or configuration, no or a lapsed tenant state, a disabled tenant,
+/// revision or configuration, no or a lapsed app state, a disabled app,
 /// a version switch, a signing key it has not been given yet) the refusal is
 /// `Unavailable`, and Core delivers the callback again later; return it as it
 /// is. A ticket that does not verify is `Unauthenticated`, one that does not
@@ -150,7 +150,7 @@ pub async fn verify_system_call(
 impl std::fmt::Debug for VerifiedPluginSystem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VerifiedPluginSystem")
-            .field("tenant_id", &self.tenant_id)
+            .field("app_id", &self.app_id)
             .field("operation", &self.operation)
             .field("entity", &self.entity)
             .field("reason", &self.reason)

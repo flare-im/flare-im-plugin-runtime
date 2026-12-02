@@ -1,7 +1,7 @@
 //! 一个能跑起来的最小插件：两个 operation，一次声明，一个 gRPC 服务。
 //!
 //! 它做的事没有业务价值 —— 价值在于**它是完整的**：
-//! 共享部署、租户配置、专用调用凭据、JSON 编解码与优雅停机，
+//! 共享部署、应用配置、专用调用凭据、JSON 编解码与优雅停机，
 //! 一个真实插件需要的每一环这里都有，而且都短到能一眼看完。
 
 use std::net::SocketAddr;
@@ -49,7 +49,7 @@ impl ExtensionPluginService for EchoPlugin {
         let result = match req.operation.as_str() {
             "example.echo.say" => serde_json::json!({
                 "echo": text,
-                "tenant_id": identity.tenant_id,
+                "app_id": identity.app_id,
                 "user_id": identity.user_id,
             }),
             "example.echo.upper" => serde_json::json!({ "echo": text.to_uppercase() }),

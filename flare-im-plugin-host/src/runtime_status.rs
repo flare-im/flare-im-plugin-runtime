@@ -1,18 +1,18 @@
-//! The tenant state this deployment holds, for work that outlives one call (a
+//! The app state this deployment holds, for work that outlives one call (a
 //! media session, a background sweep). It tells an installation that is gone
 //! or disabled (disabled, revoked and uninstalled look the same to a plugin)
 //! from one whose revision moved (a configuration change) and from a lease
 //! that lapsed while the platform reconciles.
 use super::*;
 
-/// One tenant grant as this deployment holds it now.
+/// One app grant as this deployment holds it now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TenantStatus {
+pub struct AppStatus {
     pub revision: u64,
     pub enabled: bool,
     pub valid_until_ms: i64,
 }
-impl TenantStatus {
+impl AppStatus {
     /// Enabled under an unexpired lease: calls verify and writes sign.
     pub fn is_current(&self, now_ms: i64) -> bool {
         self.enabled && self.valid_until_ms > now_ms
@@ -20,20 +20,20 @@ impl TenantStatus {
 }
 
 impl PluginRuntimeHost {
-    /// The state of `tenant_id`'s grant `grant_id`, or `None` when this
+    /// The state of `app_id`'s grant `grant_id`, or `None` when this
     /// deployment holds none. Read from the shared store on every call, so
     /// every replica sees a disable or a new revision at once.
-    pub async fn tenant_status(
+    pub async fn app_status(
         &self,
-        tenant_id: &str,
+        app_id: &str,
         grant_id: &str,
-    ) -> Result<Option<TenantStatus>, Status> {
+    ) -> Result<Option<AppStatus>, Status> {
         Ok(self
             .0
             .states
-            .get(&self.0.deployment.deployment_id, tenant_id, grant_id)
+            .get(&self.0.deployment.deployment_id, app_id, grant_id)
             .await?
-            .map(|state| TenantStatus {
+            .map(|state| AppStatus {
                 revision: state.revision,
                 enabled: state.enabled,
                 valid_until_ms: state.valid_until_ms,
@@ -91,12 +91,12 @@ pub(crate) mod fixture {
         (host, store)
     }
 
-    pub(crate) fn tenant(
+    pub(crate) fn app(
         host: &PluginRuntimeHost,
         revision: u64,
         enabled: bool,
-    ) -> PluginTenantState {
-        PluginTenantState {
+    ) -> PluginAppState {
+        PluginAppState {
             organization_id: "org-1".into(),
             deployment_id: "echo-1".into(),
             app_id: "201".into(),
@@ -117,34 +117,34 @@ pub(crate) mod fixture {
 
 #[cfg(test)]
 mod tests {
-    use super::fixture::{host_with_store, tenant};
+    use super::fixture::{host_with_store, app};
     use super::*;
-    use crate::state_store::TenantStateStore;
+    use crate::state_store::AppStateStore;
 
     #[tokio::test]
     async fn status_tells_a_moved_revision_from_a_disabled_installation() {
         let (host, store) = host_with_store();
-        assert_eq!(host.tenant_status("201", "grant-1").await.unwrap(), None);
-        store.apply(tenant(&host, 3, true)).await.unwrap();
-        let status = host.tenant_status("201", "grant-1").await.unwrap().unwrap();
+        assert_eq!(host.app_status("201", "grant-1").await.unwrap(), None);
+        store.apply(app(&host, 3, true)).await.unwrap();
+        let status = host.app_status("201", "grant-1").await.unwrap().unwrap();
         assert_eq!((status.revision, status.enabled), (3, true));
         assert!(status.is_current(now_ms()));
-        store.apply(tenant(&host, 4, true)).await.unwrap();
+        store.apply(app(&host, 4, true)).await.unwrap();
         assert_eq!(
-            host.tenant_status("201", "grant-1")
+            host.app_status("201", "grant-1")
                 .await
                 .unwrap()
                 .unwrap()
                 .revision,
             4
         );
-        store.apply(tenant(&host, 5, false)).await.unwrap();
-        let disabled = host.tenant_status("201", "grant-1").await.unwrap().unwrap();
+        store.apply(app(&host, 5, false)).await.unwrap();
+        let disabled = host.app_status("201", "grant-1").await.unwrap().unwrap();
         assert!(!disabled.enabled && !disabled.is_current(now_ms()));
-        // Another grant or tenant is not this one.
-        assert_eq!(host.tenant_status("201", "grant-2").await.unwrap(), None);
-        assert_eq!(host.tenant_status("202", "grant-1").await.unwrap(), None);
-        let lapsed = TenantStatus {
+        // Another grant or app is not this one.
+        assert_eq!(host.app_status("201", "grant-2").await.unwrap(), None);
+        assert_eq!(host.app_status("202", "grant-1").await.unwrap(), None);
+        let lapsed = AppStatus {
             revision: 5,
             enabled: true,
             valid_until_ms: now_ms() - 1,

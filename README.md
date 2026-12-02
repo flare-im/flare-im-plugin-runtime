@@ -10,7 +10,7 @@ Start with [Build your own plugin](flare-im-plugin-host/docs/build-your-own-plug
 
 | Directory | Contents |
 |---|---|
-| `flare-im-plugin-host/` | The `flare-im-plugin-host` crate: serves the tenant state Core delivers, verifies the tickets Core signs and reaches host capabilities. `docs/` holds the plugin guide and contracts, `examples/` the echo plugin, `initial/` the runtime schema and grants. |
+| `flare-im-plugin-host/` | The `flare-im-plugin-host` crate: serves the app state Core delivers, verifies the tickets Core signs and reaches host capabilities. `docs/` holds the plugin guide and contracts, `examples/` the echo plugin, `initial/` the runtime schema and grants. |
 | `flare-im-plugin-wasm/` | The `flare-im-plugin-wasm` crate: a bounded, capability-only server WASM runtime on top of the host library. |
 
 ## Sibling repositories

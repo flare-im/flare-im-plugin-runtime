@@ -57,10 +57,10 @@ async fn fixture() -> (
     )
     .unwrap();
     let now = now_ms();
-    host.apply_tenant(
-        tenant_state_request(
+    host.apply_app(
+        app_state_request(
             &calls,
-            PluginTenantState {
+            PluginAppState {
                 organization_id: "org".into(),
                 deployment_id: "deployment".into(),
                 app_id: "app".into(),
@@ -100,7 +100,7 @@ async fn fixture() -> (
         },
     };
     let claims = PluginEventClaims {
-        tenant_id: "app".into(),
+        app_id: "app".into(),
         plugin_id: "observer".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: digest,
@@ -187,7 +187,7 @@ async fn event_verifier_binds_payload_deployment_application_grant_and_refuses_u
         match which {
             0 => bad.deployment_id = "other".into(),
             1 => bad.grant_revision = 2,
-            2 => bad.tenant_id = "other".into(),
+            2 => bad.app_id = "other".into(),
             _ => bad.configuration_digest = format!("sha256:{}", "c".repeat(64)),
         }
         assert!(

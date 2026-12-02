@@ -1,7 +1,7 @@
 //! Plugin process SDK and shared platform protocol access.
 //!
 //! A plugin process does not register itself: the operator registers its deployment with Core and
-//! Core delivers each tenant's state ([`PluginRuntimeHost`]). Every ticket it accepts comes from
+//! Core delivers each app's state ([`PluginRuntimeHost`]). Every ticket it accepts comes from
 //! Core and verifies with `FLARE_PLUGIN_CALL_PUBLIC_KEYS`.
 //!
 //! Publisher manifest signatures use an independent publisher trust store in [`protocol`].
@@ -19,7 +19,7 @@ pub use call_context::{
     verify_system_call, verify_user_call,
 };
 pub use lifecycle::{RuntimeWork, ServeError, serve_bounded, shutdown_signal};
-pub use runtime::{PluginRuntimeHost, RuntimeWrite, runtime_signer_from_env, tenant_state_request};
+pub use runtime::{PluginRuntimeHost, RuntimeWrite, runtime_signer_from_env, app_state_request};
 
 /// 完整文档。
 ///

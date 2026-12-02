@@ -11,7 +11,7 @@ fn fixture() -> (PluginRuntimeHost, PluginCallSigner) {
     fixture_with_store(Arc::new(crate::state_store::MemoryStore::default()))
 }
 fn fixture_with_store(
-    store: Arc<dyn crate::state_store::TenantStateStore>,
+    store: Arc<dyn crate::state_store::AppStateStore>,
 ) -> (PluginRuntimeHost, PluginCallSigner) {
     let raw=serde_json::to_vec(&json!({"manifestVersion":1,"pluginId":"example.echo","version":"1.0.0","apiVersion":"1.0","displayName":"Echo","publisher":{"publisherId":"test","displayName":"Test"},"runtime":{"kind":"grpc","service":"example.echo.v1.PluginService","protocol":"flare.capability.v1"},"capabilities":[{"id":"example.echo","operations":[{"id":"run","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":[],"idempotent":true,"timeoutMs":1000}]}],"permissions":[],"features":[{"id":"run","label":{"en-US":"Run"},"gates":{"operations":["example.echo.run"]}}],"artifact":{"digest":format!("sha256:{}","a".repeat(64)),"signatureRef":"test"}})).unwrap();
     let publisher = SigningKey::from_bytes(&[61; 32]);
@@ -59,8 +59,8 @@ fn fixture_with_store(
     .unwrap();
     (host, calls)
 }
-fn state(host: &PluginRuntimeHost, revision: u64, enabled: bool) -> PluginTenantState {
-    PluginTenantState {
+fn state(host: &PluginRuntimeHost, revision: u64, enabled: bool) -> PluginAppState {
+    PluginAppState {
         organization_id: "org-1".into(),
         deployment_id: "echo-1".into(),
         app_id: "201".into(),
@@ -77,17 +77,17 @@ fn state(host: &PluginRuntimeHost, revision: u64, enabled: bool) -> PluginTenant
         data_scopes: Vec::new(),
     }
 }
-fn signed(calls: &PluginCallSigner, state: PluginTenantState) -> Request<PluginTenantState> {
-    tenant_state_request(calls, state).unwrap()
+fn signed(calls: &PluginCallSigner, state: PluginAppState) -> Request<PluginAppState> {
+    app_state_request(calls, state).unwrap()
 }
 
 #[tokio::test]
-async fn background_upgrade_resolves_only_this_deployments_current_tenant_grant() {
+async fn background_upgrade_resolves_only_this_deployments_current_app_grant() {
     let memory = Arc::new(crate::state_store::MemoryStore::default());
     let (host, calls) = fixture_with_store(memory.clone());
     let mut current = state(&host, 1, true);
     current.grant_id = "new-installation".into();
-    host.apply_tenant(signed(&calls, current.clone()))
+    host.apply_app(signed(&calls, current.clone()))
         .await
         .unwrap();
     assert_eq!(
@@ -116,7 +116,7 @@ async fn background_upgrade_resolves_only_this_deployments_current_tenant_grant(
 
     current.enabled = false;
     current.revision = 2;
-    host.apply_tenant(signed(&calls, current.clone()))
+    host.apply_app(signed(&calls, current.clone()))
         .await
         .unwrap();
     assert!(
@@ -147,12 +147,12 @@ async fn background_upgrade_resolves_only_this_deployments_current_tenant_grant(
     );
     current.enabled = true;
     current.revision = 3;
-    host.apply_tenant(signed(&calls, current.clone()))
+    host.apply_app(signed(&calls, current.clone()))
         .await
         .unwrap();
     let mut other = current;
     other.grant_id = "ambiguous-installation".into();
-    host.apply_tenant(signed(&calls, other)).await.unwrap();
+    host.apply_app(signed(&calls, other)).await.unwrap();
     assert!(
         host.current_grant_id("201", "old-installation", true)
             .await
@@ -167,7 +167,7 @@ fn invocation(
 ) -> Request<GenericRequest> {
     let now = now_ms();
     let claims = PluginCallClaims {
-        tenant_id: "201".into(),
+        app_id: "201".into(),
         plugin_id: "example.echo".into(),
         plugin_version: "1.0.0".into(),
         manifest_digest: host.0.deployment.manifest_digest.clone(),
@@ -202,7 +202,7 @@ async fn installation_configuration_enable_disable_and_stale_replay_are_fenced()
             .await
             .is_err()
     );
-    host.apply_tenant(signed(&calls, state(&host, 1, false)))
+    host.apply_app(signed(&calls, state(&host, 1, false)))
         .await
         .unwrap();
     assert!(
@@ -210,25 +210,25 @@ async fn installation_configuration_enable_disable_and_stale_replay_are_fenced()
             .await
             .is_err()
     );
-    host.apply_tenant(signed(&calls, state(&host, 2, true)))
+    host.apply_app(signed(&calls, state(&host, 2, true)))
         .await
         .unwrap();
     assert_eq!(
         host.verify_call(&invocation(&host, &calls, 2))
             .await
             .unwrap()
-            .tenant_id,
+            .app_id,
         "201"
     );
-    host.apply_tenant(signed(&calls, state(&host, 2, true)))
+    host.apply_app(signed(&calls, state(&host, 2, true)))
         .await
         .unwrap();
     assert!(
-        host.apply_tenant(signed(&calls, state(&host, 2, false)))
+        host.apply_app(signed(&calls, state(&host, 2, false)))
             .await
             .is_err()
     );
-    host.apply_tenant(signed(&calls, state(&host, 3, false)))
+    host.apply_app(signed(&calls, state(&host, 3, false)))
         .await
         .unwrap();
     assert!(
@@ -237,7 +237,7 @@ async fn installation_configuration_enable_disable_and_stale_replay_are_fenced()
             .is_err()
     );
     assert!(
-        host.apply_tenant(signed(&calls, state(&host, 2, true)))
+        host.apply_app(signed(&calls, state(&host, 2, true)))
             .await
             .is_err()
     );
@@ -251,17 +251,17 @@ async fn installation_configuration_enable_disable_and_stale_replay_are_fenced()
         .unwrap()
         .valid_until_ms = 1;
     assert!(
-        host.apply_tenant(signed(&calls, state(&host, 2, true)))
+        host.apply_app(signed(&calls, state(&host, 2, true)))
             .await
             .is_err()
     );
 }
 #[tokio::test]
-async fn runtime_rejects_wrong_principal_audience_tenant_and_digest() {
+async fn runtime_rejects_wrong_principal_audience_app_and_digest() {
     let (host, calls) = fixture();
     // A ticket covers exactly the state it names.
     for change in [
-        (|s: &mut PluginTenantState| s.app_id = "202".into()) as fn(&mut PluginTenantState),
+        (|s: &mut PluginAppState| s.app_id = "202".into()) as fn(&mut PluginAppState),
         |s| s.organization_id = "org-2".into(),
         |s| s.revision = 2,
         |s| s.enabled = false,
@@ -270,14 +270,14 @@ async fn runtime_rejects_wrong_principal_audience_tenant_and_digest() {
         let mut req = signed(&calls, state(&host, 1, true));
         change(req.get_mut());
         assert_eq!(
-            host.apply_tenant(req).await.err().map(|e| e.code()),
+            host.apply_app(req).await.err().map(|e| e.code()),
             Some(tonic::Code::PermissionDenied)
         );
     }
     // A key this deployment has not been given yet: Core rotated first and retries.
     let rotated = PluginCallSigner::new("rotated-key".into(), [91; 32]).unwrap();
     assert_eq!(
-        host.apply_tenant(signed(&rotated, state(&host, 1, true)))
+        host.apply_app(signed(&rotated, state(&host, 1, true)))
             .await
             .err()
             .map(|e| e.code()),
@@ -286,19 +286,19 @@ async fn runtime_rejects_wrong_principal_audience_tenant_and_digest() {
     let mut bad = state(&host, 1, true);
     bad.configuration_json = b"{\"reject\":true}".to_vec();
     bad.configuration_digest = configuration_digest(&json!({"reject":true})).unwrap();
-    assert!(host.apply_tenant(signed(&calls, bad)).await.is_err());
+    assert!(host.apply_app(signed(&calls, bad)).await.is_err());
     let mut bad = state(&host, 1, true);
     bad.configuration_digest = format!("sha256:{}", "b".repeat(64));
-    assert!(host.apply_tenant(signed(&calls, bad)).await.is_err());
+    assert!(host.apply_app(signed(&calls, bad)).await.is_err());
     let mut req = signed(&calls, state(&host, 1, true));
     let auth = req.metadata().get(PLUGIN_CALL_HEADER).unwrap().clone();
     req.metadata_mut().append(PLUGIN_CALL_HEADER, auth);
-    assert!(host.apply_tenant(req).await.is_err());
+    assert!(host.apply_app(req).await.is_err());
 }
 #[tokio::test]
 async fn invocation_requires_dedicated_ticket_and_current_config_and_body_bindings() {
     let (host, calls) = fixture();
-    host.apply_tenant(signed(&calls, state(&host, 1, true)))
+    host.apply_app(signed(&calls, state(&host, 1, true)))
         .await
         .unwrap();
     // A ticket that does not match its call is refused for good.
@@ -312,7 +312,7 @@ async fn invocation_requires_dedicated_ticket_and_current_config_and_body_bindin
     let mut req = invocation(&host, &calls, 1);
     req.get_mut()
         .metadata
-        .insert("tenant_id".into(), "202".into());
+        .insert("app_id".into(), "202".into());
     assert_eq!(
         code(host.verify_call(&req).await),
         Some(tonic::Code::PermissionDenied)
@@ -336,7 +336,7 @@ async fn invocation_requires_dedicated_ticket_and_current_config_and_body_bindin
     let mut update = state(&host, 2, true);
     update.configuration_json = serde_json::to_vec(&changed).unwrap();
     update.configuration_digest = configuration_digest(&changed).unwrap();
-    host.apply_tenant(signed(&calls, update)).await.unwrap();
+    host.apply_app(signed(&calls, update)).await.unwrap();
     // Core signed under the previous revision: the projections have not converged yet, so the
     // call did not run and Core may answer "outcome unknown" instead of a rejection.
     assert_eq!(
@@ -354,7 +354,7 @@ async fn invocation_requires_dedicated_ticket_and_current_config_and_body_bindin
 async fn shared_replica_and_restart_preserve_fences_and_lease_expiry_denies_calls() {
     let memory = Arc::new(crate::state_store::MemoryStore::default());
     let (host, calls) = fixture_with_store(memory.clone());
-    host.apply_tenant(signed(&calls, state(&host, 1, true)))
+    host.apply_app(signed(&calls, state(&host, 1, true)))
         .await
         .unwrap();
     let ticket = invocation(&host, &calls, 1);
@@ -362,12 +362,12 @@ async fn shared_replica_and_restart_preserve_fences_and_lease_expiry_denies_call
     let (fresh, _) = fixture_with_store(memory.clone());
     assert!(fresh.verify_call(&ticket).await.is_ok());
     fresh
-        .apply_tenant(signed(&calls, state(&host, 2, false)))
+        .apply_app(signed(&calls, state(&host, 2, false)))
         .await
         .unwrap();
     assert!(host.verify_call(&ticket).await.is_err());
     assert!(
-        host.apply_tenant(signed(&calls, state(&host, 1, true)))
+        host.apply_app(signed(&calls, state(&host, 1, true)))
             .await
             .is_err()
     );
@@ -390,14 +390,14 @@ async fn disabled_preparation_validates_config_but_emergency_deny_remains_availa
     invalid.configuration_json = serde_json::to_vec(&config).unwrap();
     invalid.configuration_digest = configuration_digest(&config).unwrap();
     assert!(
-        host.apply_tenant(signed(&calls, invalid.clone()))
+        host.apply_app(signed(&calls, invalid.clone()))
             .await
             .is_err()
     );
     invalid.validate_configuration = false;
     assert!(
         !host
-            .apply_tenant(signed(&calls, invalid))
+            .apply_app(signed(&calls, invalid))
             .await
             .unwrap()
             .into_inner()
@@ -408,7 +408,7 @@ async fn disabled_preparation_validates_config_but_emergency_deny_remains_availa
 #[tokio::test]
 async fn drain_tracks_cloned_admission_and_cancellation() {
     let (host, calls) = fixture();
-    host.apply_tenant(signed(&calls, state(&host, 1, true)))
+    host.apply_app(signed(&calls, state(&host, 1, true)))
         .await
         .unwrap();
     let admitted = host
@@ -436,7 +436,7 @@ async fn drain_tracks_cloned_admission_and_cancellation() {
 #[tokio::test]
 #[ignore = "requires explicitly owned FLARE_PLUGIN_TEST_DATABASE_URL"]
 async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() {
-    use crate::state_store::{PostgresTenantStateStore, TenantStateStore};
+    use crate::state_store::{PostgresAppStateStore, AppStateStore};
     let url = std::env::var("FLARE_PLUGIN_TEST_DATABASE_URL").unwrap();
     let pool = sqlx::PgPool::connect(&url).await.unwrap();
     let owned:bool=sqlx::query_scalar("SELECT current_database() LIKE 'flare_plugin_test_%' AND shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')='flare-plugin-owned/v1'").fetch_one(&pool).await.unwrap();
@@ -457,14 +457,14 @@ async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() 
     tx.commit().await.unwrap();
     let options: sqlx::postgres::PgConnectOptions = url.parse().unwrap();
     let options = options.options([("search_path", "host_durability_test")]);
-    let store = Arc::new(PostgresTenantStateStore::new(
+    let store = Arc::new(PostgresAppStateStore::new(
         sqlx::PgPool::connect_with(options.clone()).await.unwrap(),
     ));
     let (a, calls) = fixture_with_store(store.clone());
-    let (b, _) = fixture_with_store(Arc::new(PostgresTenantStateStore::new(
+    let (b, _) = fixture_with_store(Arc::new(PostgresAppStateStore::new(
         sqlx::PgPool::connect_with(options.clone()).await.unwrap(),
     )));
-    a.apply_tenant(signed(&calls, state(&a, 1, true)))
+    a.apply_app(signed(&calls, state(&a, 1, true)))
         .await
         .unwrap();
     let active = b.verify_call(&invocation(&b, &calls, 1)).await.unwrap();
@@ -473,8 +473,8 @@ async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() 
     let newer = state(&a, 3, false);
     let middle = state(&a, 2, true);
     let _ = tokio::join!(
-        a.apply_tenant(signed(&calls, middle)),
-        b.apply_tenant(signed(&calls, newer))
+        a.apply_app(signed(&calls, middle)),
+        b.apply_app(signed(&calls, newer))
     );
     assert_eq!(
         store
@@ -486,7 +486,7 @@ async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() 
         3
     );
     assert!(a.verify_call(&invocation(&a, &calls, 1)).await.is_err());
-    assert!(a.apply_tenant(signed(&calls, old.clone())).await.is_err());
+    assert!(a.apply_app(signed(&calls, old.clone())).await.is_err());
     assert!(
         store
             .get("echo-1", "202", "grant-1")
@@ -499,10 +499,10 @@ async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() 
     drop(a);
     drop(b);
     drop(store);
-    let (restarted, _) = fixture_with_store(Arc::new(PostgresTenantStateStore::new(
+    let (restarted, _) = fixture_with_store(Arc::new(PostgresAppStateStore::new(
         sqlx::PgPool::connect_with(options).await.unwrap(),
     )));
-    assert!(restarted.apply_tenant(signed(&calls, old)).await.is_err());
+    assert!(restarted.apply_app(signed(&calls, old)).await.is_err());
     assert!(
         restarted
             .verify_call(&invocation(&restarted, &calls, 1))
@@ -515,7 +515,7 @@ async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() 
 async fn data_tickets_bind_purpose_body_grant_and_revision() {
     use flare_im_plugin_protocol::data::*;
     let (host, calls) = fixture();
-    host.apply_tenant(signed(&calls, state(&host, 1, false)))
+    host.apply_app(signed(&calls, state(&host, 1, false)))
         .await
         .unwrap();
     let data = DataRequest {
@@ -532,7 +532,7 @@ async fn data_tickets_bind_purpose_body_grant_and_revision() {
     let token = calls
         .sign_data(
             &PluginDataClaims {
-                tenant_id: data.app_id.clone(),
+                app_id: data.app_id.clone(),
                 deployment_id: data.deployment_id.clone(),
                 manifest_digest: data.manifest_digest.clone(),
                 grant_id: data.grant_id.clone(),
@@ -584,11 +584,11 @@ async fn data_tickets_bind_purpose_body_grant_and_revision() {
                 .is_err()
         );
     }
-    // A ticket of another kind, for the same tenant, is not a data ticket.
+    // A ticket of another kind, for the same app, is not a data ticket.
     let wrong = calls
-        .sign_tenant_state(
-            &PluginTenantStateClaims {
-                tenant_id: "201".into(),
+        .sign_app_state(
+            &PluginAppStateClaims {
+                app_id: "201".into(),
                 organization_id: "org-1".into(),
                 deployment_id: data.deployment_id.clone(),
                 manifest_digest: data.manifest_digest.clone(),
@@ -607,7 +607,7 @@ async fn data_tickets_bind_purpose_body_grant_and_revision() {
             .await
             .is_err()
     );
-    host.apply_tenant(signed(&calls, state(&host, 2, false)))
+    host.apply_app(signed(&calls, state(&host, 2, false)))
         .await
         .unwrap();
     assert!(

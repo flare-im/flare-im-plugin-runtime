@@ -1,6 +1,6 @@
 -- Provision explicitly with the plugin deployment's own database owner.
 -- Runtime credentials need SELECT/INSERT/UPDATE only; never DELETE or DDL.
-CREATE TABLE plugin_runtime_tenants (
+CREATE TABLE plugin_runtime_apps (
     deployment_id text NOT NULL CHECK (length(deployment_id) BETWEEN 1 AND 128),
     app_id text NOT NULL CHECK (app_id ~ '^[a-zA-Z0-9_-]{1,32}$'),
     organization_id text NOT NULL CHECK (organization_id ~ '^[a-zA-Z0-9_-]{1,128}$'),

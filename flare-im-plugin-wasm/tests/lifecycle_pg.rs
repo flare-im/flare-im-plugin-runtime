@@ -2,13 +2,13 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use flare_grpc_proto::capability::{
-    GenericRequest, PluginTenantState,
+    GenericRequest, PluginAppState,
     extension_plugin_service_client::ExtensionPluginServiceClient,
     extension_plugin_service_server::ExtensionPluginServiceServer,
     plugin_runtime_service_client::PluginRuntimeServiceClient,
     plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
-use flare_im_plugin_host::{PluginRuntimeHost, state_store::PostgresTenantStateStore};
+use flare_im_plugin_host::{PluginRuntimeHost, state_store::PostgresAppStateStore};
 use flare_im_plugin_protocol::{
     invocation::{PLUGIN_CALL_HEADER, PluginCallClaims, PluginCallSigner, PluginCallVerifier},
     runtime::{PluginDeployment, configuration_digest, digest_bytes},
@@ -94,17 +94,17 @@ impl Fixture {
                     .validate_configuration(value)
                     .map_err(|_| Status::invalid_argument("configuration rejected"))
             }),
-            Arc::new(PostgresTenantStateStore::new(pool)),
+            Arc::new(PostgresAppStateStore::new(pool)),
         )
         .unwrap()
     }
-    fn state(&self, tenant: &str, revision: u64, enabled: bool) -> PluginTenantState {
-        let configuration = json!({"tenantSetting":tenant});
-        PluginTenantState {
+    fn state(&self, app: &str, revision: u64, enabled: bool) -> PluginAppState {
+        let configuration = json!({"appSetting":app});
+        PluginAppState {
             organization_id: "org-1".into(),
             deployment_id: "wasm-1".into(),
-            app_id: tenant.into(),
-            grant_id: format!("grant-{tenant}"),
+            app_id: app.into(),
+            grant_id: format!("grant-{app}"),
             revision,
             manifest_digest: self.manifest.digest().into(),
             configuration_digest: configuration_digest(&configuration).unwrap(),
@@ -117,14 +117,14 @@ impl Fixture {
             data_scopes: Vec::new(),
         }
     }
-    fn control(&self, state: PluginTenantState) -> Request<PluginTenantState> {
-        flare_im_plugin_host::tenant_state_request(&self.calls, state).unwrap()
+    fn control(&self, state: PluginAppState) -> Request<PluginAppState> {
+        flare_im_plugin_host::app_state_request(&self.calls, state).unwrap()
     }
-    fn call(&self, tenant: &str, revision: u64) -> Request<GenericRequest> {
-        let state = self.state(tenant, revision, true);
+    fn call(&self, app: &str, revision: u64) -> Request<GenericRequest> {
+        let state = self.state(app, revision, true);
         let time = now();
         let claims = PluginCallClaims {
-            tenant_id: tenant.into(),
+            app_id: app.into(),
             plugin_id: "fixture.wasm".into(),
             plugin_version: "1.0.0".into(),
             manifest_digest: self.manifest.digest().into(),
@@ -132,9 +132,9 @@ impl Fixture {
             grant_id: state.grant_id,
             grant_revision: revision,
             configuration_digest: state.configuration_digest,
-            actor_id: format!("user-{tenant}"),
+            actor_id: format!("user-{app}"),
             operation: "fixture.wasm.run".into(),
-            request_id: format!("req-{tenant}-{revision}"),
+            request_id: format!("req-{app}-{revision}"),
             conversation_id: Some("conversation-1".into()),
             issued_at_ms: time,
             expires_at_ms: time + 10000,
@@ -219,7 +219,7 @@ async fn invoke_channel(
 
 #[tokio::test]
 #[ignore = "requires explicitly owned disposable plugin PostgreSQL fixture"]
-async fn wasm_owned_postgres_signed_replicas_lifecycle_and_tenant_isolation() {
+async fn wasm_owned_postgres_signed_replicas_lifecycle_and_app_isolation() {
     let url = std::env::var("FLARE_PLUGIN_TEST_DATABASE_URL").unwrap();
     let admin = sqlx::PgPool::connect(&url).await.unwrap();
     let owned:bool=sqlx::query_scalar("SELECT current_database() LIKE 'flare_plugin_test_%' AND shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')='flare-plugin-owned/v1'").fetch_one(&admin).await.unwrap();
@@ -251,40 +251,40 @@ async fn wasm_owned_postgres_signed_replicas_lifecycle_and_tenant_isolation() {
     let mut control = PluginRuntimeServiceClient::new(a.channel.clone());
     assert!(invoke(&b, fixture.call("201", 1)).await.is_err());
     control
-        .apply_tenant(fixture.control(fixture.state("201", 1, false)))
+        .apply_app(fixture.control(fixture.state("201", 1, false)))
         .await
         .unwrap();
     assert!(invoke(&b, fixture.call("201", 1)).await.is_err());
     control
-        .apply_tenant(fixture.control(fixture.state("201", 2, true)))
+        .apply_app(fixture.control(fixture.state("201", 2, true)))
         .await
         .unwrap();
     control
-        .apply_tenant(fixture.control(fixture.state("202", 1, true)))
+        .apply_app(fixture.control(fixture.state("202", 1, true)))
         .await
         .unwrap();
     let mut calls = tokio::task::JoinSet::new();
     for index in 0..16 {
         let server = if index % 2 == 0 { &a } else { &b };
-        let tenant = if index % 3 == 0 { "202" } else { "201" };
-        let revision = if tenant == "202" { 1 } else { 2 };
+        let app = if index % 3 == 0 { "202" } else { "201" };
+        let revision = if app == "202" { 1 } else { 2 };
         let channel = server.channel.clone();
-        let request = fixture.call(tenant, revision);
+        let request = fixture.call(app, revision);
         calls.spawn(async move {
             let value = invoke_channel(channel, request).await;
-            (tenant, value)
+            (app, value)
         });
     }
     // Bound parallelism to service capacity per replica. The capacity contract
-    // allows load shedding; every accepted result must retain its own tenant.
+    // allows load shedding; every accepted result must retain its own app.
     let mut accepted = 0;
     while let Some(result) = calls.join_next().await {
-        let (tenant, value) = result.unwrap();
+        let (app, value) = result.unwrap();
         match value {
             Ok(value) => {
                 accepted += 1;
-                assert_eq!(value["context"]["tenantId"], tenant);
-                assert_eq!(value["configuration"]["tenantSetting"], tenant);
+                assert_eq!(value["context"]["appId"], app);
+                assert_eq!(value["configuration"]["appSetting"], app);
                 assert_eq!(value["payload"]["hello"], "wasm");
                 assert!(value.to_string().find("x-flare-plugin-call").is_none());
             }
@@ -297,13 +297,13 @@ async fn wasm_owned_postgres_signed_replicas_lifecycle_and_tenant_isolation() {
     assert!(invoke(&a, forged).await.is_err());
     let mut control_b = PluginRuntimeServiceClient::new(b.channel.clone());
     control_b
-        .apply_tenant(fixture.control(fixture.state("201", 3, false)))
+        .apply_app(fixture.control(fixture.state("201", 3, false)))
         .await
         .unwrap();
     assert!(invoke(&a, fixture.call("201", 2)).await.is_err());
     assert!(
         control
-            .apply_tenant(fixture.control(fixture.state("201", 2, true)))
+            .apply_app(fixture.control(fixture.state("201", 2, true)))
             .await
             .is_err()
     );
@@ -317,7 +317,7 @@ async fn wasm_owned_postgres_signed_replicas_lifecycle_and_tenant_isolation() {
     assert!(invoke(&restarted, fixture.call("201", 2)).await.is_err());
     assert!(invoke(&restarted, fixture.call("202", 1)).await.is_ok());
     PluginRuntimeServiceClient::new(restarted.channel.clone())
-        .apply_tenant(fixture.control(fixture.state("201", 4, true)))
+        .apply_app(fixture.control(fixture.state("201", 4, true)))
         .await
         .unwrap();
     assert!(invoke(&restarted, fixture.call("201", 4)).await.is_ok());

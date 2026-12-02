@@ -101,7 +101,7 @@ fn fixture() -> Fixture {
 
 impl Fixture {
     async fn enable(&self, revision: u64, enabled: bool) {
-        let state = PluginTenantState {
+        let state = PluginAppState {
             organization_id: "org-1".into(),
             deployment_id: "life-1".into(),
             app_id: "201".into(),
@@ -117,8 +117,8 @@ impl Fixture {
             permissions: Vec::new(),
             data_scopes: Vec::new(),
         };
-        let request = tenant_state_request(&self.calls, state).unwrap();
-        self.host.apply_tenant(request).await.unwrap();
+        let request = app_state_request(&self.calls, state).unwrap();
+        self.host.apply_app(request).await.unwrap();
     }
 
     fn request(operation: &str, input: &Value, ticket: String) -> Request<GenericRequest> {
@@ -145,7 +145,7 @@ impl Fixture {
     ) -> PluginSystemCallClaims {
         let now = now_ms();
         PluginSystemCallClaims {
-            tenant_id: "201".into(),
+            app_id: "201".into(),
             plugin_id: PLUGIN.into(),
             plugin_version: "1.0.0".into(),
             manifest_digest: self.host.0.deployment.manifest_digest.clone(),
@@ -174,7 +174,7 @@ impl Fixture {
     fn user(&self, operation: &str, input: &Value) -> Request<GenericRequest> {
         let now = now_ms();
         let claims = PluginCallClaims {
-            tenant_id: "201".into(),
+            app_id: "201".into(),
             plugin_id: PLUGIN.into(),
             plugin_version: "1.0.0".into(),
             manifest_digest: self.host.0.deployment.manifest_digest.clone(),
@@ -196,7 +196,7 @@ impl Fixture {
         let now = now_ms();
         let claims = PluginStaffCallClaims {
             scope: Default::default(),
-            tenant_id: "201".into(),
+            app_id: "201".into(),
             plugin_id: PLUGIN.into(),
             plugin_version: "1.0.0".into(),
             manifest_digest: self.host.0.deployment.manifest_digest.clone(),
@@ -236,7 +236,7 @@ async fn a_system_ticket_reaches_the_declared_unbound_operation_for_its_entity()
         .unwrap();
     assert_eq!(
         (
-            verified.tenant_id.as_str(),
+            verified.app_id.as_str(),
             verified.operation.as_str(),
             verified.entity.as_str(),
             verified.reason.as_str(),
@@ -336,7 +336,7 @@ async fn system_tickets_reach_lifecycle_operations_only_and_no_other_ticket_does
 }
 
 #[tokio::test]
-async fn a_stale_revision_or_disabled_tenant_refuses_system_tickets() {
+async fn a_stale_revision_or_disabled_app_refuses_system_tickets() {
     let f = fixture();
     f.enable(2, true).await;
     assert!(
@@ -364,7 +364,7 @@ async fn a_stale_revision_or_disabled_tenant_refuses_system_tickets() {
 async fn a_projection_that_does_not_match_the_ticket_is_unavailable_so_core_retries() {
     let code = |result: Result<VerifiedPluginSystem, Status>| result.unwrap_err().code();
     let f = fixture();
-    // No tenant state here yet.
+    // No app state here yet.
     assert_eq!(
         code(
             f.host
@@ -432,7 +432,7 @@ async fn a_projection_that_does_not_match_the_ticket_is_unavailable_so_core_retr
         code(f.host.verify_system(&request).await),
         tonic::Code::Unavailable
     );
-    // The tenant is disabled here.
+    // The app is disabled here.
     f.enable(3, false).await;
     assert_eq!(
         code(

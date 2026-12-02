@@ -77,7 +77,7 @@ impl ExtensionPluginService for WasmPluginService {
         let invocation = Invocation {
             operation: body.operation,
             context: InvocationContext {
-                tenant_id: user.tenant_id.clone(),
+                app_id: user.app_id.clone(),
                 user_id: user.user_id.clone(),
                 request_id: user.request_id.clone(),
                 conversation_id: user.conversation_id.clone(),

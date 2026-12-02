@@ -236,7 +236,7 @@ fn fixture_with(raw: Vec<u8>, runtime_key: Option<[u8; 32]>) -> Fixture {
 
 impl Fixture {
     async fn enable(&self, revision: u64, enabled: bool) {
-        let state = PluginTenantState {
+        let state = PluginAppState {
             organization_id: "org-1".into(),
             deployment_id: "admin-1".into(),
             app_id: "201".into(),
@@ -252,8 +252,8 @@ impl Fixture {
             permissions: Vec::new(),
             data_scopes: Vec::new(),
         };
-        let request = tenant_state_request(&self.calls, state).unwrap();
-        self.host.apply_tenant(request).await.unwrap();
+        let request = app_state_request(&self.calls, state).unwrap();
+        self.host.apply_app(request).await.unwrap();
     }
     /// A staff ticket holding the permission `operation` declares, with a reason.
     fn staff(&self, operation: &str, revision: u64) -> Request<GenericRequest> {
@@ -279,7 +279,7 @@ impl Fixture {
         let now = now_ms();
         let claims = PluginStaffCallClaims {
             scope: Default::default(),
-            tenant_id: "201".into(),
+            app_id: "201".into(),
             plugin_id: PLUGIN.into(),
             plugin_version: "1.0.0".into(),
             manifest_digest: self.host.0.deployment.manifest_digest.clone(),
@@ -314,7 +314,7 @@ impl Fixture {
     fn user(&self, operation: &str, revision: u64) -> Request<GenericRequest> {
         let now = now_ms();
         let claims = PluginCallClaims {
-            tenant_id: "201".into(),
+            app_id: "201".into(),
             plugin_id: PLUGIN.into(),
             plugin_version: "1.0.0".into(),
             manifest_digest: self.host.0.deployment.manifest_digest.clone(),
@@ -352,7 +352,7 @@ async fn staff_tickets_reach_only_admin_operations_and_user_tickets_never_do() {
         .await
         .unwrap();
     assert_eq!(
-        (staff.tenant_id.as_str(), staff.staff_id.as_str()),
+        (staff.app_id.as_str(), staff.staff_id.as_str()),
         ("201", "staff-9")
     );
     assert_eq!(staff.org_id.as_deref(), Some("org-1"));
@@ -407,7 +407,7 @@ async fn staff_tickets_reach_only_admin_operations_and_user_tickets_never_do() {
     request
         .get_mut()
         .metadata
-        .insert("tenant_id".into(), "202".into());
+        .insert("app_id".into(), "202".into());
     assert!(f.host.verify_staff(&request).await.is_err());
     // Grant revision and enablement, exactly as for users: a projection that has not reached
     // this deployment yet is `Unavailable`, so Core answers "outcome unknown".
@@ -556,7 +556,7 @@ async fn runtime_writes_are_signed_for_the_exact_body_under_the_current_grant() 
         .unwrap();
     assert_eq!(
         (
-            claims.tenant_id.as_str(),
+            claims.app_id.as_str(),
             claims.plugin_id.as_str(),
             claims.deployment_id.as_str(),
             claims.grant_id.as_str(),
@@ -716,7 +716,7 @@ async fn host_resource_client_publishes_entity_state_under_the_runtime_credentia
         (view.entity.as_str(), view.version, view.outcome),
         ("poll-1", 7, EntityStatePublishOutcome::Published)
     );
-    // Another tenant has no grant here: nothing is signed or sent.
+    // Another app has no grant here: nothing is signed or sent.
     assert!(
         client
             .publish_entity_state(&f.host, "202", "grant-1", state)

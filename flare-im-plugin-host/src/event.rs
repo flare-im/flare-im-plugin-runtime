@@ -19,7 +19,7 @@ impl VerifiedPluginEvent {
     pub fn event(&self) -> &PluginMessageEvent {
         &self.event
     }
-    pub fn tenant_id(&self) -> &str {
+    pub fn app_id(&self) -> &str {
         &self.event.app
     }
     pub fn actor_id(&self) -> &str {

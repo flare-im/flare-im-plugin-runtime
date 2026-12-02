@@ -1,6 +1,6 @@
 # Echo plugin: shared runtime reference
 
-The example serves `PluginRuntime` and `ExtensionPlugin` on one listener. It accepts tenant configuration through authenticated platform-worker assertions and accepts business calls only with dedicated Core plugin tickets. It does not load Cell or platform private keys and needs no endpoint self-registration.
+The example serves `PluginRuntime` and `ExtensionPlugin` on one listener. It accepts app configuration through authenticated platform-worker assertions and accepts business calls only with dedicated Core plugin tickets. It does not load Cell or platform private keys and needs no endpoint self-registration.
 
 ```sh
 cargo run --manifest-path flare-im-plugin-host/Cargo.toml --example echo_plugin
@@ -18,7 +18,7 @@ Provision a publisher-signed Manifest with `example.echo.say` and `example.echo.
 | `FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY` | Base64 raw 32-byte public key |
 | `FLARE_PLUGIN_DEPLOYMENT_ID` | Operator-registered immutable deployment identity |
 | `FLARE_PLUGIN_GRPC_AUTHORITY` | Operator-registered shared service URL |
-| `FLARE_PLUGIN_CALL_PUBLIC_KEYS` | JSON array of `{key_id, public_key_base64}`; Core's invocation keys, which also verify the system ticket of `PluginRuntimeService.ApplyTenant` |
+| `FLARE_PLUGIN_CALL_PUBLIC_KEYS` | JSON array of `{key_id, public_key_base64}`; Core's invocation keys, which also verify the system ticket of `PluginRuntimeService.ApplyApp` |
 | `FLARE_PLUGIN_RUNTIME_DATABASE_URL` | PostgreSQL state store shared by replicas of this deployment; distinct least-privilege role |
 | `FLARE_PLUGIN_RUNTIME_KEY_ID` | Optional, with the next one: key id of this deployment's runtime credential key |
 | `FLARE_PLUGIN_RUNTIME_SIGNING_KEY` | Optional: Base64 raw 32-byte Ed25519 seed for host writes with no call in flight; Core registers the public key for this deployment only in `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS` |

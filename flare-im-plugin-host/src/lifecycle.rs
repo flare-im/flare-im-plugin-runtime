@@ -87,7 +87,7 @@ pub(crate) struct Lifecycle {
 }
 pub(crate) struct Admission(Arc<Lifecycle>);
 /// Retains a process admission for independently authenticated provider work.
-/// This guard grants no tenant, user or resource permissions.
+/// This guard grants no app, user or resource permissions.
 pub struct RuntimeWork {
     pub(crate) _admission: Arc<Admission>,
 }

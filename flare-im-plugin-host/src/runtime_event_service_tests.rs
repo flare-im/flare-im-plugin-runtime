@@ -1,6 +1,6 @@
 use super::*;
 use crate::protocol::{
-    authorization::TenantPluginGrant,
+    authorization::AppPluginGrant,
     resource::{HostCapability, ResourceWriteRequest},
     runtime::{PluginRuntimeSnapshot, ResolvedPlugin},
     service::*,
@@ -106,10 +106,10 @@ async fn event_origin_delegates_only_signed_actor_conversation_and_current_appro
                      grant: &str,
                      deployment: PluginDeployment| {
         ResolvedPlugin::new(
-            TenantPluginGrant {
+            AppPluginGrant {
                 grant_id: grant.into(),
                 revision: 1,
-                tenant_id: "app".into(),
+                app_id: "app".into(),
                 plugin_id: manifest.plugin_id.clone(),
                 plugin_version: manifest.version.clone(),
                 manifest_digest: digest,
@@ -159,7 +159,7 @@ async fn event_origin_delegates_only_signed_actor_conversation_and_current_appro
         host.0.deployment.clone(),
     );
     let directory = Arc::new(Directory(Mutex::new(PluginRuntimeSnapshot {
-        tenant_id: "app".into(),
+        app_id: "app".into(),
         organization_id: Some("org".into()),
         version: 1,
         issued_at_ms: now,
@@ -195,7 +195,7 @@ async fn event_origin_delegates_only_signed_actor_conversation_and_current_appro
         let token = runtime
             .sign(
                 &PluginRuntimeClaims {
-                    tenant_id: "app".into(),
+                    app_id: "app".into(),
                     plugin_id: "observer".into(),
                     plugin_version: "1.0.0".into(),
                     manifest_digest: event_claims.manifest_digest.clone(),

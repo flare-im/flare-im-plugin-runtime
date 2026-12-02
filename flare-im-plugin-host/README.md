@@ -2,7 +2,7 @@
 
 English · [中文](README.zh-CN.md)
 
-The process SDK for Flare plugins: serves the tenant state Core delivers, verifies the tickets Core signs, and reaches host capabilities. A plugin process never registers itself: the operator registers its deployment with Core.
+The process SDK for Flare plugins: serves the app state Core delivers, verifies the tickets Core signs, and reaches host capabilities. A plugin process never registers itself: the operator registers its deployment with Core.
 
 ## Installation
 
@@ -12,11 +12,11 @@ flare-im-plugin-host = "0.1.1"
 
 ## Shared runtime
 
-`PluginRuntimeHost` serves the existing listener's `PluginRuntime` control service, validates Core tenant state tickets and tenant configuration, and fences invocation tickets by deployment, app, grant revision and configuration digest. `verify_user_call(...).await` returns the admitted identity and configuration snapshot. Production state is PostgreSQL-backed, shared across replicas and restart durable; no positive authorization cache or in-memory production fallback is used. No Cell/private platform key or endpoint self-registration is required. Register the immutable shared deployment with the platform, then apply/approve/configure/enable per app. See [Echo runtime reference](docs/echo-plugin.md) for explicit schema/role provisioning, drain and lease limits.
+`PluginRuntimeHost` serves the existing listener's `PluginRuntime` control service, validates Core app state tickets and app configuration, and fences invocation tickets by deployment, app, grant revision and configuration digest. `verify_user_call(...).await` returns the admitted identity and configuration snapshot. Production state is PostgreSQL-backed, shared across replicas and restart durable; no positive authorization cache or in-memory production fallback is used. No Cell/private platform key or endpoint self-registration is required. Register the immutable shared deployment with the platform, then apply/approve/configure/enable per app. See [Echo runtime reference](docs/echo-plugin.md) for explicit schema/role provisioning, drain and lease limits.
 
 ## Tickets
 
-For business calls, use `verify_user_call(request, &runtime)` to verify the independent `x-flare-plugin-call` ticket against the current acknowledged tenant state. The original Cell `x-flare-ctx` is never a business-call credential for this runtime. Enforce resource permissions in the business handler. `GenericRequest.metadata` is informational and must not establish tenant/user identity. Publisher signature verification and artifact trust are independent checks. `announce` does not grant tenant approval or bypass user operation permissions.
+For business calls, use `verify_user_call(request, &runtime)` to verify the independent `x-flare-plugin-call` ticket against the current acknowledged app state. The original Cell `x-flare-ctx` is never a business-call credential for this runtime. Enforce resource permissions in the business handler. `GenericRequest.metadata` is informational and must not establish app/user identity. Publisher signature verification and artifact trust are independent checks. `announce` does not grant app approval or bypass user operation permissions.
 
 ## Plugin server structure
 

@@ -1,15 +1,15 @@
-//! Shared multi-tenant runtime on the plugin's existing gRPC listener. Core's
-//! reconciler delivers tenant states, and Core forwards the platform's data jobs, under Core
+//! Shared multi-app runtime on the plugin's existing gRPC listener. Core's
+//! reconciler delivers app states, and Core forwards the platform's data jobs, under Core
 //! system tickets (`FLARE_PLUGIN_CALL_PUBLIC_KEYS`, the keys of every other ticket).
 use crate::{VerifiedPluginStaff, VerifiedPluginSystem, VerifiedPluginUser};
 use flare_grpc_proto::capability::{
-    GenericRequest, PluginRuntimeInspectRequest, PluginRuntimeInspectResponse, PluginTenantState,
-    PluginTenantStateAck, plugin_runtime_service_server::PluginRuntimeService,
+    GenericRequest, PluginRuntimeInspectRequest, PluginRuntimeInspectResponse, PluginAppState,
+    PluginAppStateAck, plugin_runtime_service_server::PluginRuntimeService,
 };
 use flare_im_plugin_protocol::{
     invocation::{
         MAX_RUNTIME_CALL_TTL_MS, PLUGIN_CALL_HEADER, PLUGIN_RUNTIME_HEADER, PluginCallSigner,
-        PluginCallVerifier, PluginRuntimeClaims, PluginRuntimeSigner, PluginTenantStateClaims,
+        PluginCallVerifier, PluginRuntimeClaims, PluginRuntimeSigner, PluginAppStateClaims,
         ticket_key_id,
     },
     resource::{HostCapability, MAX_RESOURCE_REQUEST_BYTES, ResourceWriteRequest},
@@ -27,7 +27,7 @@ use tonic::{Request, Response, Status};
 mod event;
 #[path = "runtime_status.rs"]
 mod status;
-pub use status::TenantStatus;
+pub use status::AppStatus;
 #[cfg(test)]
 pub(crate) use status::fixture as status_fixture;
 #[cfg(test)]
@@ -52,14 +52,14 @@ pub const RUNTIME_SIGNING_KEY_ENV: &str = "FLARE_PLUGIN_RUNTIME_SIGNING_KEY";
 const RUNTIME_CREDENTIAL_TTL_MS: i64 = 30_000;
 /// `state` as Core delivers it: a request carrying the ticket for exactly this state. For plugin
 /// test harnesses, which stand in for Core.
-pub fn tenant_state_request(
+pub fn app_state_request(
     signer: &PluginCallSigner,
-    state: PluginTenantState,
-) -> Result<Request<PluginTenantState>, Box<dyn std::error::Error>> {
+    state: PluginAppState,
+) -> Result<Request<PluginAppState>, Box<dyn std::error::Error>> {
     let now = now_ms();
-    let ticket = signer.sign_tenant_state(
-        &PluginTenantStateClaims {
-            tenant_id: state.app_id.clone(),
+    let ticket = signer.sign_app_state(
+        &PluginAppStateClaims {
+            app_id: state.app_id.clone(),
             organization_id: state.organization_id.clone(),
             deployment_id: state.deployment_id.clone(),
             manifest_digest: state.manifest_digest.clone(),
@@ -85,7 +85,7 @@ struct Inner {
     deployment: PluginDeployment,
     calls: PluginCallVerifier,
     validate: Arc<ConfigurationValidator>,
-    states: Arc<dyn super::state_store::TenantStateStore>,
+    states: Arc<dyn super::state_store::AppStateStore>,
     lifecycle: Arc<super::lifecycle::Lifecycle>,
     validation_slots: Arc<tokio::sync::Semaphore>,
     /// Operations only a staff ticket may invoke.
@@ -105,7 +105,7 @@ struct Inner {
     protocols: Vec<String>,
 }
 
-/// A read admitted against the existing current tenant installation. Retain this
+/// A read admitted against the existing current app installation. Retain this
 /// guard until the authoritative read has finished so shutdown waits for it.
 pub struct WorkloadReadAdmission {
     pub app_id: String,
@@ -211,8 +211,8 @@ fn denied() -> Status {
 }
 const PROJECTION_STALE_MESSAGE: &str = "plugin projection not current";
 /// A ticket (user, staff or platform system) this deployment cannot check against the projection
-/// Core signed it under: another grant revision or configuration digest, no tenant state yet, a
-/// lapsed lease or a disabled tenant here, the other side of a version switch (plugin, version,
+/// Core signed it under: another grant revision or configuration digest, no app state yet, a
+/// lapsed lease or a disabled app here, the other side of a version switch (plugin, version,
 /// manifest digest or deployment differ), or a signing key not given to this deployment yet.
 /// `Unavailable`: the projections converge, so Core treats the call as not run and retryable (a
 /// callback is delivered again, a user or staff call answers "outcome unknown"). A plugin's own
@@ -288,7 +288,7 @@ impl PluginRuntimeHost {
             calls,
             validate,
             Arc::new(
-                super::state_store::PostgresTenantStateStore::connect(&std::env::var(
+                super::state_store::PostgresAppStateStore::connect(&std::env::var(
                     "FLARE_PLUGIN_RUNTIME_DATABASE_URL",
                 )?)
                 .await?,
@@ -306,7 +306,7 @@ impl PluginRuntimeHost {
         deployment: PluginDeployment,
         calls: PluginCallVerifier,
         validate: Arc<ConfigurationValidator>,
-        states: Arc<dyn super::state_store::TenantStateStore>,
+        states: Arc<dyn super::state_store::AppStateStore>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         deployment.validate(manifest.manifest(), manifest.digest())?;
         let admin_operations = manifest.manifest().admin_operations();
@@ -412,17 +412,17 @@ impl PluginRuntimeHost {
     /// restricts recovery to the original business reference.
     pub async fn current_grant_id(
         &self,
-        tenant: &str,
+        app: &str,
         preferred: &str,
         recovery: bool,
     ) -> Result<String, Status> {
         let deployment = self.deployment_id();
         let now = now_ms();
-        let usable = |s: &PluginTenantState| s.valid_until_ms > now && (s.enabled || recovery);
+        let usable = |s: &PluginAppState| s.valid_until_ms > now && (s.enabled || recovery);
         if let Some(state) = self
             .0
             .states
-            .get(deployment, tenant, preferred)
+            .get(deployment, app, preferred)
             .await?
             .filter(usable)
         {
@@ -430,19 +430,19 @@ impl PluginRuntimeHost {
         }
         self.0
             .states
-            .current(deployment, tenant, now, recovery)
+            .current(deployment, app, now, recovery)
             .await?
             .filter(usable)
             .map(|s| s.grant_id)
             .ok_or_else(denied)
     }
-    /// Sign one host write of `tenant_id` under its current grant, for no user
+    /// Sign one host write of `app_id` under its current grant, for no user
     /// or staff call in flight (a deadline passing, a console change). The
     /// grant must be enabled and unexpired here; Core checks it again against
     /// its own projection and the key registered for this deployment.
     pub async fn sign_runtime_write(
         &self,
-        tenant_id: &str,
+        app_id: &str,
         grant_id: &str,
         request: &ResourceWriteRequest,
     ) -> Result<RuntimeWrite, Status> {
@@ -469,12 +469,12 @@ impl PluginRuntimeHost {
         let state = self
             .0
             .states
-            .get(&d.deployment_id, tenant_id, grant_id)
+            .get(&d.deployment_id, app_id, grant_id)
             .await?
             .filter(|s| (s.enabled || matches!(request,ResourceWriteRequest::ServiceDispatch(r) if r.mode==flare_im_plugin_protocol::service::ServiceMode::Recovery)) && s.valid_until_ms > now)
             .ok_or_else(denied)?;
         let claims = PluginRuntimeClaims {
-            tenant_id: tenant_id.into(),
+            app_id: app_id.into(),
             plugin_id: d.plugin_id.clone(),
             plugin_version: d.plugin_version.clone(),
             manifest_digest: d.manifest_digest.clone(),
@@ -500,7 +500,7 @@ impl PluginRuntimeHost {
         self.0.manifest.digest()
     }
 
-    /// Draining is local to this process. Shared tenant revisions fence every replica.
+    /// Draining is local to this process. Shared app revisions fence every replica.
     pub fn set_draining(&self, value: bool) {
         self.0.lifecycle.set_draining(value);
     }
@@ -521,7 +521,7 @@ impl PluginRuntimeHost {
         self.0.lifecycle.drain(deadline).await
     }
     /// Core's data ticket, bound to the exact request. User, staff, system and
-    /// ApplyTenant tickets cannot authorize a data export or download.
+    /// ApplyApp tickets cannot authorize a data export or download.
     pub async fn verify_data_request(
         &self,
         request: &Request<GenericRequest>,
@@ -561,7 +561,7 @@ impl PluginRuntimeHost {
             .verify_data(token, now)
             .map_err(|_| Status::unauthenticated("invalid data ticket"))?;
         if claims.request_digest != digest
-            || claims.tenant_id != data.app_id
+            || claims.app_id != data.app_id
             || claims.deployment_id != data.deployment_id
             || claims.manifest_digest != data.manifest_digest
             || claims.grant_id != data.grant_id
@@ -578,7 +578,7 @@ impl PluginRuntimeHost {
             .get(&data.deployment_id, &data.app_id, &data.grant_id)
             .await?
             .ok_or_else(|| Status::permission_denied("data grant missing"))?;
-        // Disabled tenants may export; revocation/configuration changes advance
+        // Disabled apps may export; revocation/configuration changes advance
         // the revision and invalidate any previously issued download request.
         if state.enabled
             && !matches!(
@@ -588,7 +588,7 @@ impl PluginRuntimeHost {
             )
         {
             return Err(Status::failed_precondition(
-                "disable tenant plugin before maintenance",
+                "disable app plugin before maintenance",
             ));
         }
         if state.revision != data.grant_revision || state.valid_until_ms <= now {
@@ -668,11 +668,11 @@ impl PluginRuntimeHost {
         })
     }
 
-    pub async fn configuration(&self, tenant: &str, grant: &str) -> Result<Value, Status> {
+    pub async fn configuration(&self, app: &str, grant: &str) -> Result<Value, Status> {
         let state = self
             .0
             .states
-            .get(&self.0.deployment.deployment_id, tenant, grant)
+            .get(&self.0.deployment.deployment_id, app, grant)
             .await?
             .filter(|s| s.valid_until_ms > now_ms() && s.enabled)
             .ok_or_else(denied)?;
@@ -740,8 +740,8 @@ impl PluginRuntimeHost {
         }
         if body
             .metadata
-            .get("tenant_id")
-            .is_some_and(|v| v != &claims.tenant_id)
+            .get("app_id")
+            .is_some_and(|v| v != &claims.app_id)
             || body
                 .metadata
                 .get("user_id")
@@ -749,11 +749,11 @@ impl PluginRuntimeHost {
         {
             return Err(denied());
         }
-        // The tenant state this deployment holds is not the one Core signed under (yet).
+        // The app state this deployment holds is not the one Core signed under (yet).
         let state = self
             .0
             .states
-            .get(&d.deployment_id, &claims.tenant_id, &claims.grant_id)
+            .get(&d.deployment_id, &claims.app_id, &claims.grant_id)
             .await?
             .ok_or_else(projection_stale)?;
         if !state.enabled
@@ -767,7 +767,7 @@ impl PluginRuntimeHost {
         Ok(VerifiedPluginUser {
             organization_id: (!state.organization_id.is_empty())
                 .then(|| state.organization_id.clone()),
-            tenant_id: claims.tenant_id,
+            app_id: claims.app_id,
             user_id: claims.actor_id,
             request_id: claims.request_id,
             grant_id: claims.grant_id,
@@ -839,7 +839,7 @@ impl PluginRuntimeHost {
         let state = self
             .0
             .states
-            .get(&d.deployment_id, &claims.tenant_id, &c.grant_id)
+            .get(&d.deployment_id, &claims.app_id, &c.grant_id)
             .await?
             .ok_or_else(projection_stale)?;
         if (!state.enabled && claims.mode != ServiceMode::Recovery)
@@ -902,15 +902,15 @@ impl PluginRuntimeHost {
             || self.0.lifecycle_operations.contains(&claims.operation)
             || body
                 .metadata
-                .get("tenant_id")
-                .is_some_and(|v| v != &claims.tenant_id)
+                .get("app_id")
+                .is_some_and(|v| v != &claims.app_id)
         {
             return Err(denied());
         }
         let state = self
             .0
             .states
-            .get(&d.deployment_id, &claims.tenant_id, &claims.grant_id)
+            .get(&d.deployment_id, &claims.app_id, &claims.grant_id)
             .await?
             .ok_or_else(projection_stale)?;
         if !state.enabled
@@ -951,7 +951,7 @@ impl PluginRuntimeHost {
             organization_id: (!state.organization_id.is_empty())
                 .then(|| state.organization_id.clone()),
             scope: claims.scope,
-            tenant_id: claims.tenant_id,
+            app_id: claims.app_id,
             staff_id: claims.staff_id,
             org_id: claims.org_id,
             permission: claims.permission,
@@ -1024,17 +1024,17 @@ impl PluginRuntimeHost {
             || !names_ticket_entity
             || body
                 .metadata
-                .get("tenant_id")
-                .is_some_and(|v| v != &claims.tenant_id)
+                .get("app_id")
+                .is_some_and(|v| v != &claims.app_id)
             || body.metadata.contains_key("user_id")
         {
             return Err(denied());
         }
-        // The tenant state this deployment holds is not the one Core signed under (yet).
+        // The app state this deployment holds is not the one Core signed under (yet).
         let state = self
             .0
             .states
-            .get(&d.deployment_id, &claims.tenant_id, &claims.grant_id)
+            .get(&d.deployment_id, &claims.app_id, &claims.grant_id)
             .await?
             .ok_or_else(projection_stale)?;
         if !state.enabled
@@ -1046,7 +1046,7 @@ impl PluginRuntimeHost {
             return Err(projection_stale());
         }
         Ok(VerifiedPluginSystem {
-            tenant_id: claims.tenant_id,
+            app_id: claims.app_id,
             operation: claims.operation,
             entity: claims.entity,
             reason: claims.reason,
@@ -1061,14 +1061,14 @@ impl PluginRuntimeHost {
     }
     /// The state must be exactly the one Core's ticket names. A ticket under a key this deployment
     /// has not been given yet is not a refusal: Core rotated first, and retries.
-    fn authenticate(&self, request: &Request<PluginTenantState>) -> Result<(), Status> {
+    fn authenticate(&self, request: &Request<PluginAppState>) -> Result<(), Status> {
         let mut values = request.metadata().get_all(PLUGIN_CALL_HEADER).iter();
         let token = values
             .next()
             .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| Status::unauthenticated("tenant state ticket required"))?;
+            .ok_or_else(|| Status::unauthenticated("app state ticket required"))?;
         if values.next().is_some() {
-            return Err(Status::unauthenticated("one tenant state ticket required"));
+            return Err(Status::unauthenticated("one app state ticket required"));
         }
         if ticket_key_id(token).is_some_and(|id| !self.0.calls.has_key(&id)) {
             return Err(projection_stale());
@@ -1076,10 +1076,10 @@ impl PluginRuntimeHost {
         let claims = self
             .0
             .calls
-            .verify_tenant_state(token, now_ms())
-            .map_err(|_| Status::unauthenticated("invalid tenant state ticket"))?;
+            .verify_app_state(token, now_ms())
+            .map_err(|_| Status::unauthenticated("invalid app state ticket"))?;
         let state = request.get_ref();
-        if claims.tenant_id != state.app_id
+        if claims.app_id != state.app_id
             || claims.organization_id != state.organization_id
             || claims.deployment_id != state.deployment_id
             || claims.deployment_id != self.0.deployment.deployment_id
@@ -1112,10 +1112,10 @@ impl PluginRuntimeService for PluginRuntimeHost {
             protocols: self.0.protocols.clone(),
         }))
     }
-    async fn apply_tenant(
+    async fn apply_app(
         &self,
-        request: Request<PluginTenantState>,
-    ) -> Result<Response<PluginTenantStateAck>, Status> {
+        request: Request<PluginAppState>,
+    ) -> Result<Response<PluginAppStateAck>, Status> {
         self.authenticate(&request)?;
         let state = request.into_inner();
         let now = now_ms();
@@ -1172,7 +1172,7 @@ impl PluginRuntimeService for PluginRuntimeHost {
             .map_err(|_| Status::deadline_exceeded("configuration validation deadline"))?
             .map_err(|_| Status::internal("configuration validator failed"))??;
         }
-        let ack = PluginTenantStateAck {
+        let ack = PluginAppStateAck {
             revision: state.revision,
             configuration_digest: state.configuration_digest.clone(),
             enabled: state.enabled,

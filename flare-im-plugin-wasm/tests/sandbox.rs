@@ -58,26 +58,26 @@ fn module(body: &str) -> Vec<u8> {
     ))
     .unwrap()
 }
-fn invocation(tenant: &str) -> Invocation {
+fn invocation(app: &str) -> Invocation {
     Invocation {
         operation: "example.wasm.run".into(),
         context: InvocationContext {
-            tenant_id: tenant.into(),
-            user_id: format!("user-{tenant}"),
+            app_id: app.into(),
+            user_id: format!("user-{app}"),
             request_id: "request-1".into(),
             conversation_id: Some("conversation-1".into()),
         },
-        configuration: json!({"tenantSetting":tenant}),
+        configuration: json!({"appSetting":app}),
         payload: json!({"text":"hello"}),
     }
 }
 fn run(
     sandbox: &WasmSandbox,
-    tenant: &str,
+    app: &str,
     callback: Option<Arc<ResourceCallback>>,
 ) -> Result<serde_json::Value, SandboxError> {
     sandbox.execute(
-        &invocation(tenant),
+        &invocation(app),
         callback,
         Arc::new(AtomicBool::new(false)),
         Instant::now() + Duration::from_secs(1),
@@ -91,10 +91,10 @@ fn real_guest_reads_only_its_own_invocation_and_fresh_store() {
     );
     let sandbox = WasmSandbox::new(&signed(&bytes, false, 2, 100000), &bytes).unwrap();
     sandbox.validate_configuration(&json!({})).unwrap();
-    for tenant in ["tenant-a", "tenant-b", "tenant-a"] {
-        let response = run(&sandbox, tenant, None).unwrap();
-        assert_eq!(response["context"]["tenantId"], tenant);
-        assert_eq!(response["configuration"]["tenantSetting"], tenant);
+    for app in ["app-a", "app-b", "app-a"] {
+        let response = run(&sandbox, app, None).unwrap();
+        assert_eq!(response["context"]["appId"], app);
+        assert_eq!(response["configuration"]["appSetting"], app);
         assert!(response["context"].get("delegation").is_none());
     }
     let mut input = invocation("a");

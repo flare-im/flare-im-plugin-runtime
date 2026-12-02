@@ -1,24 +1,24 @@
 //! Deployment-owned persistence, shared by every replica. Reads are authoritative
 //! (no positive authorization cache); storage failure denies new admissions.
-use flare_grpc_proto::capability::PluginTenantState;
+use flare_grpc_proto::capability::PluginAppState;
 use sqlx::{PgPool, Row, postgres::PgPoolOptions};
 use tonic::Status;
 
-/// DDL of the shared tenant state table, for the deployment's schema owner.
+/// DDL of the shared app state table, for the deployment's schema owner.
 pub const RUNTIME_SQL: &str = include_str!("../initial/runtime.sql");
 /// Least privileges of the runtime role on that table; psql variable
 /// `runtime_role` (`:"runtime_role"`) names the role.
 pub const RUNTIME_GRANTS_SQL: &str = include_str!("../initial/grants.sql");
 
 #[tonic::async_trait]
-pub trait TenantStateStore: Send + Sync {
+pub trait AppStateStore: Send + Sync {
     async fn get(
         &self,
         deployment: &str,
         app: &str,
         grant: &str,
-    ) -> Result<Option<PluginTenantState>, Status>;
-    /// Resolve this deployment's operator-projected tenant installation after
+    ) -> Result<Option<PluginAppState>, Status>;
+    /// Resolve this deployment's operator-projected app installation after
     /// an upgrade. Ambiguous installations fail closed.
     async fn current(
         &self,
@@ -26,16 +26,16 @@ pub trait TenantStateStore: Send + Sync {
         app: &str,
         now_ms: i64,
         include_disabled: bool,
-    ) -> Result<Option<PluginTenantState>, Status>;
-    async fn apply(&self, state: PluginTenantState) -> Result<(), Status>;
+    ) -> Result<Option<PluginAppState>, Status>;
+    async fn apply(&self, state: PluginAppState) -> Result<(), Status>;
     async fn healthy(&self) -> Result<(), Status>;
 }
 
-pub struct PostgresTenantStateStore(PgPool);
+pub struct PostgresAppStateStore(PgPool);
 fn unavailable(_: sqlx::Error) -> Status {
     Status::unavailable("runtime persistence unavailable")
 }
-fn validate_workload_projection(state: &PluginTenantState) -> Result<(), Status> {
+fn validate_workload_projection(state: &PluginAppState) -> Result<(), Status> {
     for values in [
         &state.approved_operations,
         &state.permissions,
@@ -62,7 +62,7 @@ fn validate_workload_projection(state: &PluginTenantState) -> Result<(), Status>
     }
     Ok(())
 }
-impl PostgresTenantStateStore {
+impl PostgresAppStateStore {
     pub fn new(pool: PgPool) -> Self {
         Self(pool)
     }
@@ -90,21 +90,21 @@ impl PostgresTenantStateStore {
     }
 }
 async fn check_schema(pool: &PgPool) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT deployment_id, app_id, organization_id, grant_id, revision, manifest_digest, configuration_json, configuration_digest, enabled, valid_until_ms, approved_operations, permissions, data_scopes FROM plugin_runtime_tenants LIMIT 0")
+    sqlx::query("SELECT deployment_id, app_id, organization_id, grant_id, revision, manifest_digest, configuration_json, configuration_digest, enabled, valid_until_ms, approved_operations, permissions, data_scopes FROM plugin_runtime_apps LIMIT 0")
         .execute(pool).await.map(|_|())
 }
 #[tonic::async_trait]
-impl TenantStateStore for PostgresTenantStateStore {
+impl AppStateStore for PostgresAppStateStore {
     async fn get(
         &self,
         deployment: &str,
         app: &str,
         grant: &str,
-    ) -> Result<Option<PluginTenantState>, Status> {
-        let row = sqlx::query("SELECT * FROM plugin_runtime_tenants WHERE deployment_id=$1 AND app_id=$2 AND grant_id=$3")
+    ) -> Result<Option<PluginAppState>, Status> {
+        let row = sqlx::query("SELECT * FROM plugin_runtime_apps WHERE deployment_id=$1 AND app_id=$2 AND grant_id=$3")
             .bind(deployment).bind(app).bind(grant).fetch_optional(&self.0).await.map_err(unavailable)?;
         row.map(|row| {
-            Ok(PluginTenantState {
+            Ok(PluginAppState {
                 organization_id: row.try_get("organization_id").map_err(unavailable)?,
                 deployment_id: row.try_get("deployment_id").map_err(unavailable)?,
                 app_id: row.try_get("app_id").map_err(unavailable)?,
@@ -129,22 +129,22 @@ impl TenantStateStore for PostgresTenantStateStore {
         app: &str,
         now_ms: i64,
         include_disabled: bool,
-    ) -> Result<Option<PluginTenantState>, Status> {
-        let grants: Vec<(String, bool)> = sqlx::query_as("SELECT grant_id,enabled FROM plugin_runtime_tenants WHERE deployment_id=$1 AND app_id=$2 AND valid_until_ms>$3 AND (enabled OR $4) ORDER BY enabled DESC,grant_id LIMIT 2")
+    ) -> Result<Option<PluginAppState>, Status> {
+        let grants: Vec<(String, bool)> = sqlx::query_as("SELECT grant_id,enabled FROM plugin_runtime_apps WHERE deployment_id=$1 AND app_id=$2 AND valid_until_ms>$3 AND (enabled OR $4) ORDER BY enabled DESC,grant_id LIMIT 2")
             .bind(deployment).bind(app).bind(now_ms).bind(include_disabled).fetch_all(&self.0).await.map_err(unavailable)?;
         let Some((grant, enabled)) = grants.first() else {
             return Ok(None);
         };
         if grants.get(1).is_some_and(|(_, other)| other == enabled) {
             return Err(Status::failed_precondition(
-                "ambiguous tenant runtime installation",
+                "ambiguous app runtime installation",
             ));
         }
         // `get` re-reads the authoritative row; the signer rechecks expiry and
         // enabled state if control changed between these two reads.
         self.get(deployment, app, grant).await
     }
-    async fn apply(&self, s: PluginTenantState) -> Result<(), Status> {
+    async fn apply(&self, s: PluginAppState) -> Result<(), Status> {
         validate_workload_projection(&s)?;
         let mut tx = self.0.begin().await.map_err(unavailable)?;
         let scope = &s.app_id;
@@ -153,13 +153,13 @@ impl TenantStateStore for PostgresTenantStateStore {
             .execute(&mut *tx)
             .await
             .map_err(unavailable)?;
-        let conflicting: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM plugin_runtime_tenants WHERE app_id=$1 AND organization_id<>$2)")
+        let conflicting: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM plugin_runtime_apps WHERE app_id=$1 AND organization_id<>$2)")
             .bind(&s.app_id).bind(&s.organization_id)
             .fetch_one(&mut *tx).await.map_err(unavailable)?;
         if conflicting {
             return Err(Status::permission_denied("application owner cannot change"));
         }
-        let updated = sqlx::query("INSERT INTO plugin_runtime_tenants AS old (deployment_id,app_id,grant_id,revision,manifest_digest,configuration_json,configuration_digest,enabled,valid_until_ms,approved_operations,permissions,data_scopes,organization_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (deployment_id,app_id,grant_id) DO UPDATE SET revision=excluded.revision,manifest_digest=excluded.manifest_digest,configuration_json=excluded.configuration_json,configuration_digest=excluded.configuration_digest,enabled=excluded.enabled,valid_until_ms=CASE WHEN old.revision=excluded.revision THEN GREATEST(old.valid_until_ms,excluded.valid_until_ms) ELSE excluded.valid_until_ms END,approved_operations=excluded.approved_operations,permissions=excluded.permissions,data_scopes=excluded.data_scopes WHERE old.organization_id=excluded.organization_id AND (old.revision<excluded.revision OR (old.revision=excluded.revision AND old.manifest_digest=excluded.manifest_digest AND old.configuration_digest=excluded.configuration_digest AND old.enabled=excluded.enabled AND old.approved_operations=excluded.approved_operations AND old.permissions=excluded.permissions AND old.data_scopes=excluded.data_scopes))")
+        let updated = sqlx::query("INSERT INTO plugin_runtime_apps AS old (deployment_id,app_id,grant_id,revision,manifest_digest,configuration_json,configuration_digest,enabled,valid_until_ms,approved_operations,permissions,data_scopes,organization_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (deployment_id,app_id,grant_id) DO UPDATE SET revision=excluded.revision,manifest_digest=excluded.manifest_digest,configuration_json=excluded.configuration_json,configuration_digest=excluded.configuration_digest,enabled=excluded.enabled,valid_until_ms=CASE WHEN old.revision=excluded.revision THEN GREATEST(old.valid_until_ms,excluded.valid_until_ms) ELSE excluded.valid_until_ms END,approved_operations=excluded.approved_operations,permissions=excluded.permissions,data_scopes=excluded.data_scopes WHERE old.organization_id=excluded.organization_id AND (old.revision<excluded.revision OR (old.revision=excluded.revision AND old.manifest_digest=excluded.manifest_digest AND old.configuration_digest=excluded.configuration_digest AND old.enabled=excluded.enabled AND old.approved_operations=excluded.approved_operations AND old.permissions=excluded.permissions AND old.data_scopes=excluded.data_scopes))")
             .bind(&s.deployment_id).bind(&s.app_id).bind(&s.grant_id).bind(s.revision as i64)
             .bind(&s.manifest_digest).bind(&s.configuration_json).bind(&s.configuration_digest)
             .bind(s.enabled).bind(s.valid_until_ms)
@@ -182,12 +182,12 @@ impl TenantStateStore for PostgresTenantStateStore {
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct MemoryStore(
-    pub std::sync::RwLock<std::collections::BTreeMap<(String, String, String), PluginTenantState>>,
+    pub std::sync::RwLock<std::collections::BTreeMap<(String, String, String), PluginAppState>>,
 );
 #[cfg(test)]
 #[tonic::async_trait]
-impl TenantStateStore for MemoryStore {
-    async fn get(&self, d: &str, a: &str, g: &str) -> Result<Option<PluginTenantState>, Status> {
+impl AppStateStore for MemoryStore {
+    async fn get(&self, d: &str, a: &str, g: &str) -> Result<Option<PluginAppState>, Status> {
         Ok(self
             .0
             .read()
@@ -201,7 +201,7 @@ impl TenantStateStore for MemoryStore {
         a: &str,
         now_ms: i64,
         include_disabled: bool,
-    ) -> Result<Option<PluginTenantState>, Status> {
+    ) -> Result<Option<PluginAppState>, Status> {
         let rows = self.0.read().unwrap();
         let candidates = rows
             .values()
@@ -224,12 +224,12 @@ impl TenantStateStore for MemoryStore {
         };
         if chosen.len() > 1 {
             return Err(Status::failed_precondition(
-                "ambiguous tenant runtime installation",
+                "ambiguous app runtime installation",
             ));
         }
         Ok(chosen.first().map(|s| (*s).clone()))
     }
-    async fn apply(&self, s: PluginTenantState) -> Result<(), Status> {
+    async fn apply(&self, s: PluginAppState) -> Result<(), Status> {
         validate_workload_projection(&s)?;
         let mut rows = self.0.write().unwrap();
         if rows
@@ -269,12 +269,12 @@ impl TenantStateStore for MemoryStore {
 #[cfg(test)]
 mod workload_projection_tests {
     use super::*;
-    use crate::runtime::status_fixture::{host_with_store, tenant};
+    use crate::runtime::status_fixture::{host_with_store, app};
 
     #[tokio::test]
     async fn application_owner_cannot_change_even_for_a_new_grant() {
         let (host, store) = host_with_store();
-        let state = tenant(&host, 1, true);
+        let state = app(&host, 1, true);
         store.apply(state.clone()).await.unwrap();
         let mut forged = state.clone();
         forged.organization_id = "other-org".into();
@@ -307,7 +307,7 @@ mod workload_projection_tests {
     #[tokio::test]
     async fn workload_authorization_changes_require_a_new_revision() {
         let (host, store) = host_with_store();
-        let mut state = tenant(&host, 1, true);
+        let mut state = app(&host, 1, true);
         state.approved_operations = vec!["example.echo.run".into()];
         state.permissions = vec!["example.echo.read".into()];
         state.data_scopes = vec!["example.self".into()];
@@ -334,14 +334,14 @@ mod workload_projection_tests {
     #[tokio::test]
     async fn malformed_and_duplicate_workload_scopes_are_rejected() {
         let (host, store) = host_with_store();
-        let mut state = tenant(&host, 1, true);
+        let mut state = app(&host, 1, true);
         state.permissions = vec!["scope".into(), "scope".into()];
         assert_eq!(
             store.apply(state).await.unwrap_err().code(),
             tonic::Code::InvalidArgument
         );
-        let mut state = tenant(&host, 1, true);
-        state.data_scopes = vec!["../other-tenant".into()];
+        let mut state = app(&host, 1, true);
+        state.data_scopes = vec!["../other-app".into()];
         assert_eq!(
             store.apply(state).await.unwrap_err().code(),
             tonic::Code::InvalidArgument

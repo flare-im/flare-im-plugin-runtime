@@ -59,7 +59,7 @@ impl PluginRuntimeHost {
         let state = self
             .0
             .states
-            .get(&d.deployment_id, &claims.tenant_id, &claims.grant_id)
+            .get(&d.deployment_id, &claims.app_id, &claims.grant_id)
             .await?
             .ok_or_else(projection_stale)?;
         if !state.enabled
