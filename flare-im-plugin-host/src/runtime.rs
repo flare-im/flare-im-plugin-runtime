@@ -60,7 +60,7 @@ pub fn app_state_request(
     let ticket = signer.sign_app_state(
         &PluginAppStateClaims {
             app_id: state.app_id.clone(),
-            organization_id: state.organization_id.clone(),
+            tenant_id: state.tenant_id.clone(),
             deployment_id: state.deployment_id.clone(),
             manifest_digest: state.manifest_digest.clone(),
             grant_id: state.grant_id.clone(),
@@ -93,7 +93,7 @@ struct Inner {
     /// The staff permission code each admin operation needs
     /// ([`PluginManifest::admin_permission_for`](flare_im_plugin_protocol::PluginManifest::admin_permission_for)).
     admin_permissions: BTreeMap<String, String>,
-    organization_operations: BTreeSet<String>,
+    tenant_operations: BTreeSet<String>,
     /// Admin operations declaring `requiresReason`: their staff ticket must
     /// carry the operator's stated reason.
     reason_required: BTreeSet<String>,
@@ -109,7 +109,7 @@ struct Inner {
 /// guard until the authoritative read has finished so shutdown waits for it.
 pub struct WorkloadReadAdmission {
     pub app_id: String,
-    pub organization_id: Option<String>,
+    pub tenant_id: Option<String>,
     pub grant_id: String,
     pub grant_revision: u64,
     pub configuration: Value,
@@ -319,7 +319,7 @@ impl PluginRuntimeHost {
                     .map(|code| (operation.clone(), code))
             })
             .collect();
-        let organization_operations = manifest
+        let tenant_operations = manifest
             .manifest()
             .admin
             .as_ref()
@@ -328,7 +328,7 @@ impl PluginRuntimeHost {
                     .iter()
                     .filter(|op| {
                         op.scope
-                            == flare_im_plugin_protocol::admin::AdminOperationScope::Organization
+                            == flare_im_plugin_protocol::admin::AdminOperationScope::Tenant
                     })
                     .map(|op| op.id.clone())
                     .collect()
@@ -357,7 +357,7 @@ impl PluginRuntimeHost {
         Ok(Self(Arc::new(Inner {
             admin_operations,
             admin_permissions,
-            organization_operations,
+            tenant_operations,
             reason_required,
             lifecycle_operations,
             runtime_signer: None,
@@ -657,8 +657,8 @@ impl PluginRuntimeHost {
             return Err(denied());
         }
         Ok(WorkloadReadAdmission {
-            organization_id: (!state.organization_id.is_empty())
-                .then(|| state.organization_id.clone()),
+            tenant_id: (!state.tenant_id.is_empty())
+                .then(|| state.tenant_id.clone()),
             app_id: state.app_id,
             grant_id: state.grant_id,
             grant_revision: state.revision,
@@ -765,8 +765,8 @@ impl PluginRuntimeHost {
             return Err(projection_stale());
         }
         Ok(VerifiedPluginUser {
-            organization_id: (!state.organization_id.is_empty())
-                .then(|| state.organization_id.clone()),
+            tenant_id: (!state.tenant_id.is_empty())
+                .then(|| state.tenant_id.clone()),
             app_id: claims.app_id,
             user_id: claims.actor_id,
             request_id: claims.request_id,
@@ -853,8 +853,8 @@ impl PluginRuntimeHost {
         Ok(crate::service::VerifiedPluginService {
             configuration: serde_json::from_slice(&state.configuration_json)
                 .map_err(|_| denied())?,
-            organization_id: (!state.organization_id.is_empty())
-                .then(|| state.organization_id.clone()),
+            tenant_id: (!state.tenant_id.is_empty())
+                .then(|| state.tenant_id.clone()),
             claims,
             _admission: work,
         })
@@ -921,11 +921,11 @@ impl PluginRuntimeHost {
         {
             return Err(projection_stale());
         }
-        let organization_call = claims.scope.organization_id();
-        if self.0.organization_operations.contains(&claims.operation) != organization_call.is_some()
-            || organization_call.is_some_and(|org| state.organization_id != org)
-            || claims.org_id.as_deref().is_some_and(|org| {
-                !state.organization_id.is_empty() && org != state.organization_id
+        let tenant_call = claims.scope.tenant_id();
+        if self.0.tenant_operations.contains(&claims.operation) != tenant_call.is_some()
+            || tenant_call.is_some_and(|tenant| state.tenant_id != tenant)
+            || claims.tenant_id.as_deref().is_some_and(|tenant| {
+                !state.tenant_id.is_empty() && tenant != state.tenant_id
             })
         {
             return Err(denied());
@@ -948,12 +948,12 @@ impl PluginRuntimeHost {
         };
         Ok(VerifiedPluginStaff {
             reauthentication_proof,
-            organization_id: (!state.organization_id.is_empty())
-                .then(|| state.organization_id.clone()),
+            tenant_id: (!state.tenant_id.is_empty())
+                .then(|| state.tenant_id.clone()),
             scope: claims.scope,
             app_id: claims.app_id,
             staff_id: claims.staff_id,
-            org_id: claims.org_id,
+            staff_tenant_id: claims.tenant_id,
             permission: claims.permission,
             operation: claims.operation,
             request_id: claims.request_id,
@@ -1080,7 +1080,7 @@ impl PluginRuntimeHost {
             .map_err(|_| Status::unauthenticated("invalid app state ticket"))?;
         let state = request.get_ref();
         if claims.app_id != state.app_id
-            || claims.organization_id != state.organization_id
+            || claims.tenant_id != state.tenant_id
             || claims.deployment_id != state.deployment_id
             || claims.deployment_id != self.0.deployment.deployment_id
             || claims.manifest_digest != state.manifest_digest
@@ -1119,10 +1119,10 @@ impl PluginRuntimeService for PluginRuntimeHost {
         self.authenticate(&request)?;
         let state = request.into_inner();
         let now = now_ms();
-        if state.organization_id.is_empty()
-            || state.organization_id.len() > 128
+        if state.tenant_id.is_empty()
+            || state.tenant_id.len() > 128
             || !state
-                .organization_id
+                .tenant_id
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
             || state.app_id.is_empty()

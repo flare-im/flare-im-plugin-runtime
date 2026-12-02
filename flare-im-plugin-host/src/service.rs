@@ -390,7 +390,7 @@ pub struct VerifiedPluginService {
     pub(crate) claims: PluginServiceClaims,
     /// Configuration of the target grant revision admitted with this request.
     pub configuration: Value,
-    pub organization_id: Option<String>,
+    pub tenant_id: Option<String>,
     pub(crate) _admission: crate::RuntimeWork,
 }
 impl VerifiedPluginService {

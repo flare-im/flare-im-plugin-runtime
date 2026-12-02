@@ -8,7 +8,7 @@ use tonic::{Request, Status};
 #[derive(Clone)]
 pub struct VerifiedPluginUser {
     pub app_id: String,
-    pub organization_id: Option<String>,
+    pub tenant_id: Option<String>,
     pub user_id: String,
     pub request_id: String,
     pub grant_id: String,
@@ -46,11 +46,11 @@ impl std::fmt::Debug for VerifiedPluginUser {
 pub struct VerifiedPluginStaff {
     pub app_id: String,
     /// Immutable owner of the application, independently projected by Catalog.
-    pub organization_id: Option<String>,
+    pub tenant_id: Option<String>,
     pub scope: crate::protocol::invocation::PluginAdminScope,
     pub staff_id: String,
-    /// The staff member's organization; `None` for platform staff.
-    pub org_id: Option<String>,
+    /// The staff member's own tenant; `None` for platform staff.
+    pub staff_tenant_id: Option<String>,
     /// The permission code the manifest declares for `operation`
     /// ([`admin_permission_for`](crate::protocol::PluginManifest::admin_permission_for)):
     /// `plugin:<pluginId>:<permission>` of its `admin.operations` entry.

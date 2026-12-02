@@ -20,19 +20,19 @@ use serde_json::json;
 const PLUGIN: &str = "example.admin";
 
 #[tokio::test]
-async fn organization_calls_need_explicit_signed_scope_and_trusted_owner() {
+async fn tenant_calls_need_explicit_signed_scope_and_trusted_owner() {
     use flare_im_plugin_protocol::invocation::PluginAdminScope;
     let mut raw: serde_json::Value = serde_json::from_slice(&manifest()).unwrap();
-    raw["admin"]["operations"][0]["scope"] = json!("organization");
+    raw["admin"]["operations"][0]["scope"] = json!("tenant");
     let f = fixture_with(serde_json::to_vec(&raw).unwrap(), None);
     f.enable(1, true).await;
-    // An application permission and the staff member's membership do not grant org work.
+    // An application permission and the staff member's membership do not grant tenant work.
     let mut request = f.staff("example.admin.list", 1);
     assert!(f.host.verify_staff(&request).await.is_err());
     request
         .get_mut()
         .metadata
-        .insert("organization_id".into(), "org-1".into());
+        .insert("tenant_id".into(), "tenant-1".into());
     assert!(f.host.verify_staff(&request).await.is_err());
     let ticket = request
         .metadata()
@@ -41,7 +41,7 @@ async fn organization_calls_need_explicit_signed_scope_and_trusted_owner() {
         .to_str()
         .unwrap();
     let mut claims = f.host.0.calls.verify_staff(ticket, now_ms()).unwrap();
-    claims.org_id = None; // Platform staff still needs an explicit target.
+    claims.tenant_id = None; // Platform staff still needs an explicit target.
     request.metadata_mut().insert(
         PLUGIN_CALL_HEADER,
         f.calls
@@ -51,8 +51,8 @@ async fn organization_calls_need_explicit_signed_scope_and_trusted_owner() {
             .unwrap(),
     );
     assert!(f.host.verify_staff(&request).await.is_err());
-    claims.scope = PluginAdminScope::Organization {
-        organization_id: "org-1".into(),
+    claims.scope = PluginAdminScope::Tenant {
+        tenant_id: "tenant-1".into(),
     };
     request.metadata_mut().insert(
         PLUGIN_CALL_HEADER,
@@ -63,10 +63,10 @@ async fn organization_calls_need_explicit_signed_scope_and_trusted_owner() {
             .unwrap(),
     );
     let verified = f.host.verify_staff(&request).await.unwrap();
-    assert_eq!(verified.organization_id.as_deref(), Some("org-1"));
+    assert_eq!(verified.tenant_id.as_deref(), Some("tenant-1"));
     assert_eq!(verified.scope, claims.scope);
-    claims.scope = PluginAdminScope::Organization {
-        organization_id: "org-2".into(),
+    claims.scope = PluginAdminScope::Tenant {
+        tenant_id: "tenant-2".into(),
     };
     request.metadata_mut().insert(
         PLUGIN_CALL_HEADER,
@@ -237,7 +237,7 @@ fn fixture_with(raw: Vec<u8>, runtime_key: Option<[u8; 32]>) -> Fixture {
 impl Fixture {
     async fn enable(&self, revision: u64, enabled: bool) {
         let state = PluginAppState {
-            organization_id: "org-1".into(),
+            tenant_id: "tenant-1".into(),
             deployment_id: "admin-1".into(),
             app_id: "201".into(),
             grant_id: "grant-1".into(),
@@ -288,7 +288,7 @@ impl Fixture {
             grant_revision: revision,
             configuration_digest: configuration_digest(&json!({})).unwrap(),
             staff_id: "staff-9".into(),
-            org_id: Some("org-1".into()),
+            tenant_id: Some("tenant-1".into()),
             permission: permission.into(),
             operation: operation.into(),
             request_id: "r1".into(),
@@ -355,7 +355,7 @@ async fn staff_tickets_reach_only_admin_operations_and_user_tickets_never_do() {
         (staff.app_id.as_str(), staff.staff_id.as_str()),
         ("201", "staff-9")
     );
-    assert_eq!(staff.org_id.as_deref(), Some("org-1"));
+    assert_eq!(staff.staff_tenant_id.as_deref(), Some("tenant-1"));
     assert_eq!(staff.grant_revision, 1);
     assert_eq!(staff.configuration, json!({}));
     assert!(

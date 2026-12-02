@@ -97,7 +97,7 @@ pub(crate) mod fixture {
         enabled: bool,
     ) -> PluginAppState {
         PluginAppState {
-            organization_id: "org-1".into(),
+            tenant_id: "tenant-1".into(),
             deployment_id: "echo-1".into(),
             app_id: "201".into(),
             grant_id: "grant-1".into(),

@@ -61,7 +61,7 @@ fn fixture_with_store(
 }
 fn state(host: &PluginRuntimeHost, revision: u64, enabled: bool) -> PluginAppState {
     PluginAppState {
-        organization_id: "org-1".into(),
+        tenant_id: "tenant-1".into(),
         deployment_id: "echo-1".into(),
         app_id: "201".into(),
         grant_id: "grant-1".into(),
@@ -262,7 +262,7 @@ async fn runtime_rejects_wrong_principal_audience_app_and_digest() {
     // A ticket covers exactly the state it names.
     for change in [
         (|s: &mut PluginAppState| s.app_id = "202".into()) as fn(&mut PluginAppState),
-        |s| s.organization_id = "org-2".into(),
+        |s| s.tenant_id = "tenant-2".into(),
         |s| s.revision = 2,
         |s| s.enabled = false,
         |s| s.grant_id = "other".into(),
@@ -589,7 +589,7 @@ async fn data_tickets_bind_purpose_body_grant_and_revision() {
         .sign_app_state(
             &PluginAppStateClaims {
                 app_id: "201".into(),
-                organization_id: "org-1".into(),
+                tenant_id: "tenant-1".into(),
                 deployment_id: data.deployment_id.clone(),
                 manifest_digest: data.manifest_digest.clone(),
                 grant_id: data.grant_id.clone(),

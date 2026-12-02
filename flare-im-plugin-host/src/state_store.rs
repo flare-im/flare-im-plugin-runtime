@@ -90,7 +90,7 @@ impl PostgresAppStateStore {
     }
 }
 async fn check_schema(pool: &PgPool) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT deployment_id, app_id, organization_id, grant_id, revision, manifest_digest, configuration_json, configuration_digest, enabled, valid_until_ms, approved_operations, permissions, data_scopes FROM plugin_runtime_apps LIMIT 0")
+    sqlx::query("SELECT deployment_id, app_id, tenant_id, grant_id, revision, manifest_digest, configuration_json, configuration_digest, enabled, valid_until_ms, approved_operations, permissions, data_scopes FROM plugin_runtime_apps LIMIT 0")
         .execute(pool).await.map(|_|())
 }
 #[tonic::async_trait]
@@ -105,7 +105,7 @@ impl AppStateStore for PostgresAppStateStore {
             .bind(deployment).bind(app).bind(grant).fetch_optional(&self.0).await.map_err(unavailable)?;
         row.map(|row| {
             Ok(PluginAppState {
-                organization_id: row.try_get("organization_id").map_err(unavailable)?,
+                tenant_id: row.try_get("tenant_id").map_err(unavailable)?,
                 deployment_id: row.try_get("deployment_id").map_err(unavailable)?,
                 app_id: row.try_get("app_id").map_err(unavailable)?,
                 grant_id: row.try_get("grant_id").map_err(unavailable)?,
@@ -153,17 +153,17 @@ impl AppStateStore for PostgresAppStateStore {
             .execute(&mut *tx)
             .await
             .map_err(unavailable)?;
-        let conflicting: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM plugin_runtime_apps WHERE app_id=$1 AND organization_id<>$2)")
-            .bind(&s.app_id).bind(&s.organization_id)
+        let conflicting: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM plugin_runtime_apps WHERE app_id=$1 AND tenant_id<>$2)")
+            .bind(&s.app_id).bind(&s.tenant_id)
             .fetch_one(&mut *tx).await.map_err(unavailable)?;
         if conflicting {
             return Err(Status::permission_denied("application owner cannot change"));
         }
-        let updated = sqlx::query("INSERT INTO plugin_runtime_apps AS old (deployment_id,app_id,grant_id,revision,manifest_digest,configuration_json,configuration_digest,enabled,valid_until_ms,approved_operations,permissions,data_scopes,organization_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (deployment_id,app_id,grant_id) DO UPDATE SET revision=excluded.revision,manifest_digest=excluded.manifest_digest,configuration_json=excluded.configuration_json,configuration_digest=excluded.configuration_digest,enabled=excluded.enabled,valid_until_ms=CASE WHEN old.revision=excluded.revision THEN GREATEST(old.valid_until_ms,excluded.valid_until_ms) ELSE excluded.valid_until_ms END,approved_operations=excluded.approved_operations,permissions=excluded.permissions,data_scopes=excluded.data_scopes WHERE old.organization_id=excluded.organization_id AND (old.revision<excluded.revision OR (old.revision=excluded.revision AND old.manifest_digest=excluded.manifest_digest AND old.configuration_digest=excluded.configuration_digest AND old.enabled=excluded.enabled AND old.approved_operations=excluded.approved_operations AND old.permissions=excluded.permissions AND old.data_scopes=excluded.data_scopes))")
+        let updated = sqlx::query("INSERT INTO plugin_runtime_apps AS old (deployment_id,app_id,grant_id,revision,manifest_digest,configuration_json,configuration_digest,enabled,valid_until_ms,approved_operations,permissions,data_scopes,tenant_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (deployment_id,app_id,grant_id) DO UPDATE SET revision=excluded.revision,manifest_digest=excluded.manifest_digest,configuration_json=excluded.configuration_json,configuration_digest=excluded.configuration_digest,enabled=excluded.enabled,valid_until_ms=CASE WHEN old.revision=excluded.revision THEN GREATEST(old.valid_until_ms,excluded.valid_until_ms) ELSE excluded.valid_until_ms END,approved_operations=excluded.approved_operations,permissions=excluded.permissions,data_scopes=excluded.data_scopes WHERE old.tenant_id=excluded.tenant_id AND (old.revision<excluded.revision OR (old.revision=excluded.revision AND old.manifest_digest=excluded.manifest_digest AND old.configuration_digest=excluded.configuration_digest AND old.enabled=excluded.enabled AND old.approved_operations=excluded.approved_operations AND old.permissions=excluded.permissions AND old.data_scopes=excluded.data_scopes))")
             .bind(&s.deployment_id).bind(&s.app_id).bind(&s.grant_id).bind(s.revision as i64)
             .bind(&s.manifest_digest).bind(&s.configuration_json).bind(&s.configuration_digest)
             .bind(s.enabled).bind(s.valid_until_ms)
-            .bind(&s.approved_operations).bind(&s.permissions).bind(&s.data_scopes).bind(&s.organization_id)
+            .bind(&s.approved_operations).bind(&s.permissions).bind(&s.data_scopes).bind(&s.tenant_id)
             .execute(&mut *tx).await.map_err(unavailable)?;
         if updated.rows_affected() != 1 {
             return Err(Status::failed_precondition(
@@ -234,7 +234,7 @@ impl AppStateStore for MemoryStore {
         let mut rows = self.0.write().unwrap();
         if rows
             .values()
-            .any(|old| old.app_id == s.app_id && old.organization_id != s.organization_id)
+            .any(|old| old.app_id == s.app_id && old.tenant_id != s.tenant_id)
         {
             return Err(Status::permission_denied("application owner cannot change"));
         }
@@ -244,7 +244,7 @@ impl AppStateStore for MemoryStore {
             s.grant_id.clone(),
         );
         if let Some(old) = rows.get(&key)
-            && (old.organization_id != s.organization_id
+            && (old.tenant_id != s.tenant_id
                 || old.revision > s.revision
                 || (old.revision == s.revision
                     && (old.configuration_digest != s.configuration_digest
@@ -277,7 +277,7 @@ mod workload_projection_tests {
         let state = app(&host, 1, true);
         store.apply(state.clone()).await.unwrap();
         let mut forged = state.clone();
-        forged.organization_id = "other-org".into();
+        forged.tenant_id = "other-tenant".into();
         forged.revision += 1;
         assert_eq!(
             store.apply(forged.clone()).await.unwrap_err().code(),
@@ -299,8 +299,8 @@ mod workload_projection_tests {
                 .await
                 .unwrap()
                 .unwrap()
-                .organization_id,
-            state.organization_id
+                .tenant_id,
+            state.tenant_id
         );
     }
 

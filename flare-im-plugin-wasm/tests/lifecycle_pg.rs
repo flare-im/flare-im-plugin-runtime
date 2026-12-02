@@ -101,7 +101,7 @@ impl Fixture {
     fn state(&self, app: &str, revision: u64, enabled: bool) -> PluginAppState {
         let configuration = json!({"appSetting":app});
         PluginAppState {
-            organization_id: "org-1".into(),
+            tenant_id: "tenant-1".into(),
             deployment_id: "wasm-1".into(),
             app_id: app.into(),
             grant_id: format!("grant-{app}"),

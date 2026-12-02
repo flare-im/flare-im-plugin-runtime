@@ -102,7 +102,7 @@ fn fixture() -> Fixture {
 impl Fixture {
     async fn enable(&self, revision: u64, enabled: bool) {
         let state = PluginAppState {
-            organization_id: "org-1".into(),
+            tenant_id: "tenant-1".into(),
             deployment_id: "life-1".into(),
             app_id: "201".into(),
             grant_id: "grant-1".into(),
@@ -205,7 +205,7 @@ impl Fixture {
             grant_revision: 1,
             configuration_digest: configuration_digest(&json!({})).unwrap(),
             staff_id: "staff-9".into(),
-            org_id: None,
+            tenant_id: None,
             permission: plugin_permission(PLUGIN, "read").unwrap(),
             operation: operation.into(),
             request_id: "lifecycle-7".into(),

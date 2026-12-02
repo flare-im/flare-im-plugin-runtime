@@ -3,7 +3,7 @@
 CREATE TABLE plugin_runtime_apps (
     deployment_id text NOT NULL CHECK (length(deployment_id) BETWEEN 1 AND 128),
     app_id text NOT NULL CHECK (app_id ~ '^[a-zA-Z0-9_-]{1,32}$'),
-    organization_id text NOT NULL CHECK (organization_id ~ '^[a-zA-Z0-9_-]{1,128}$'),
+    tenant_id text NOT NULL CHECK (tenant_id ~ '^[a-zA-Z0-9_-]{1,128}$'),
     grant_id text NOT NULL CHECK (length(grant_id) BETWEEN 1 AND 128),
     revision bigint NOT NULL CHECK (revision > 0),
     manifest_digest text NOT NULL,

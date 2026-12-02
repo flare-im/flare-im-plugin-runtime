@@ -160,7 +160,7 @@ async fn event_origin_delegates_only_signed_actor_conversation_and_current_appro
     );
     let directory = Arc::new(Directory(Mutex::new(PluginRuntimeSnapshot {
         app_id: "app".into(),
-        organization_id: Some("org".into()),
+        tenant_id: Some("tenant".into()),
         version: 1,
         issued_at_ms: now,
         valid_until_ms: now + 60000,

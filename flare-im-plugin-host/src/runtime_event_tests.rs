@@ -61,7 +61,7 @@ async fn fixture() -> (
         app_state_request(
             &calls,
             PluginAppState {
-                organization_id: "org".into(),
+                tenant_id: "tenant".into(),
                 deployment_id: "deployment".into(),
                 app_id: "app".into(),
                 grant_id: "grant".into(),
