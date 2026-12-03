@@ -19,7 +19,7 @@ pub use call_context::{
     verify_system_call, verify_user_call,
 };
 pub use lifecycle::{RuntimeWork, ServeError, serve_bounded, shutdown_signal};
-pub use runtime::{PluginRuntimeHost, RuntimeWrite, runtime_signer_from_env, app_state_request};
+pub use runtime::{PluginRuntimeHost, RuntimeWrite, app_state_request, runtime_signer_from_env};
 
 /// 完整文档。
 ///

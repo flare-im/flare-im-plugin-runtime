@@ -49,9 +49,7 @@ impl HostResourceClient {
         delivery: RealtimeDelivery,
     ) -> Result<RealtimeDeliveryView, Status> {
         let write = ResourceWriteRequest::RealtimeDeliver(delivery);
-        let signed = runtime
-            .sign_runtime_write(app_id, grant_id, &write)
-            .await?;
+        let signed = runtime.sign_runtime_write(app_id, grant_id, &write).await?;
         let answer = self.write(&signed).await?;
         checked(&write, answer)
     }

@@ -485,11 +485,7 @@ impl crate::resource::HostResourceClient {
         request: PluginServiceRequest,
     ) -> Result<PluginServiceResponse, Status> {
         let write = runtime
-            .sign_runtime_write(
-                app,
-                grant,
-                &ResourceWriteRequest::ServiceDispatch(request),
-            )
+            .sign_runtime_write(app, grant, &ResourceWriteRequest::ServiceDispatch(request))
             .await?;
         serde_json::from_value(self.write(&write).await?)
             .map_err(|_| Status::data_loss("service reply"))

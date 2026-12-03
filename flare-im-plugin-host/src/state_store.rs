@@ -153,9 +153,14 @@ impl AppStateStore for PostgresAppStateStore {
             .execute(&mut *tx)
             .await
             .map_err(unavailable)?;
-        let conflicting: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM plugin_runtime_apps WHERE app_id=$1 AND tenant_id<>$2)")
-            .bind(&s.app_id).bind(&s.tenant_id)
-            .fetch_one(&mut *tx).await.map_err(unavailable)?;
+        let conflicting: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM plugin_runtime_apps WHERE app_id=$1 AND tenant_id<>$2)",
+        )
+        .bind(&s.app_id)
+        .bind(&s.tenant_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(unavailable)?;
         if conflicting {
             return Err(Status::permission_denied("application owner cannot change"));
         }
@@ -269,7 +274,7 @@ impl AppStateStore for MemoryStore {
 #[cfg(test)]
 mod workload_projection_tests {
     use super::*;
-    use crate::runtime::status_fixture::{host_with_store, app};
+    use crate::runtime::status_fixture::{app, host_with_store};
 
     #[tokio::test]
     async fn application_owner_cannot_change_even_for_a_new_grant() {

@@ -91,11 +91,7 @@ pub(crate) mod fixture {
         (host, store)
     }
 
-    pub(crate) fn app(
-        host: &PluginRuntimeHost,
-        revision: u64,
-        enabled: bool,
-    ) -> PluginAppState {
+    pub(crate) fn app(host: &PluginRuntimeHost, revision: u64, enabled: bool) -> PluginAppState {
         PluginAppState {
             tenant_id: "tenant-1".into(),
             deployment_id: "echo-1".into(),
@@ -117,7 +113,7 @@ pub(crate) mod fixture {
 
 #[cfg(test)]
 mod tests {
-    use super::fixture::{host_with_store, app};
+    use super::fixture::{app, host_with_store};
     use super::*;
     use crate::state_store::AppStateStore;
 

@@ -2,8 +2,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use flare_grpc_proto::capability::{
-    GenericRequest, PluginAppState,
-    extension_plugin_service_client::ExtensionPluginServiceClient,
+    GenericRequest, PluginAppState, extension_plugin_service_client::ExtensionPluginServiceClient,
     extension_plugin_service_server::ExtensionPluginServiceServer,
     plugin_runtime_service_client::PluginRuntimeServiceClient,
     plugin_runtime_service_server::PluginRuntimeServiceServer,

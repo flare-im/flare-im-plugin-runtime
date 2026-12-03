@@ -3,13 +3,13 @@
 //! system tickets (`FLARE_PLUGIN_CALL_PUBLIC_KEYS`, the keys of every other ticket).
 use crate::{VerifiedPluginStaff, VerifiedPluginSystem, VerifiedPluginUser};
 use flare_grpc_proto::capability::{
-    GenericRequest, PluginRuntimeInspectRequest, PluginRuntimeInspectResponse, PluginAppState,
-    PluginAppStateAck, plugin_runtime_service_server::PluginRuntimeService,
+    GenericRequest, PluginAppState, PluginAppStateAck, PluginRuntimeInspectRequest,
+    PluginRuntimeInspectResponse, plugin_runtime_service_server::PluginRuntimeService,
 };
 use flare_im_plugin_protocol::{
     invocation::{
-        MAX_RUNTIME_CALL_TTL_MS, PLUGIN_CALL_HEADER, PLUGIN_RUNTIME_HEADER, PluginCallSigner,
-        PluginCallVerifier, PluginRuntimeClaims, PluginRuntimeSigner, PluginAppStateClaims,
+        MAX_RUNTIME_CALL_TTL_MS, PLUGIN_CALL_HEADER, PLUGIN_RUNTIME_HEADER, PluginAppStateClaims,
+        PluginCallSigner, PluginCallVerifier, PluginRuntimeClaims, PluginRuntimeSigner,
         ticket_key_id,
     },
     resource::{HostCapability, MAX_RESOURCE_REQUEST_BYTES, ResourceWriteRequest},
@@ -327,8 +327,7 @@ impl PluginRuntimeHost {
                 a.operations
                     .iter()
                     .filter(|op| {
-                        op.scope
-                            == flare_im_plugin_protocol::admin::AdminOperationScope::Tenant
+                        op.scope == flare_im_plugin_protocol::admin::AdminOperationScope::Tenant
                     })
                     .map(|op| op.id.clone())
                     .collect()
@@ -657,8 +656,7 @@ impl PluginRuntimeHost {
             return Err(denied());
         }
         Ok(WorkloadReadAdmission {
-            tenant_id: (!state.tenant_id.is_empty())
-                .then(|| state.tenant_id.clone()),
+            tenant_id: (!state.tenant_id.is_empty()).then(|| state.tenant_id.clone()),
             app_id: state.app_id,
             grant_id: state.grant_id,
             grant_revision: state.revision,
@@ -765,8 +763,7 @@ impl PluginRuntimeHost {
             return Err(projection_stale());
         }
         Ok(VerifiedPluginUser {
-            tenant_id: (!state.tenant_id.is_empty())
-                .then(|| state.tenant_id.clone()),
+            tenant_id: (!state.tenant_id.is_empty()).then(|| state.tenant_id.clone()),
             app_id: claims.app_id,
             user_id: claims.actor_id,
             request_id: claims.request_id,
@@ -853,8 +850,7 @@ impl PluginRuntimeHost {
         Ok(crate::service::VerifiedPluginService {
             configuration: serde_json::from_slice(&state.configuration_json)
                 .map_err(|_| denied())?,
-            tenant_id: (!state.tenant_id.is_empty())
-                .then(|| state.tenant_id.clone()),
+            tenant_id: (!state.tenant_id.is_empty()).then(|| state.tenant_id.clone()),
             claims,
             _admission: work,
         })
@@ -924,9 +920,10 @@ impl PluginRuntimeHost {
         let tenant_call = claims.scope.tenant_id();
         if self.0.tenant_operations.contains(&claims.operation) != tenant_call.is_some()
             || tenant_call.is_some_and(|tenant| state.tenant_id != tenant)
-            || claims.tenant_id.as_deref().is_some_and(|tenant| {
-                !state.tenant_id.is_empty() && tenant != state.tenant_id
-            })
+            || claims
+                .tenant_id
+                .as_deref()
+                .is_some_and(|tenant| !state.tenant_id.is_empty() && tenant != state.tenant_id)
         {
             return Err(denied());
         }
@@ -948,8 +945,7 @@ impl PluginRuntimeHost {
         };
         Ok(VerifiedPluginStaff {
             reauthentication_proof,
-            tenant_id: (!state.tenant_id.is_empty())
-                .then(|| state.tenant_id.clone()),
+            tenant_id: (!state.tenant_id.is_empty()).then(|| state.tenant_id.clone()),
             scope: claims.scope,
             app_id: claims.app_id,
             staff_id: claims.staff_id,

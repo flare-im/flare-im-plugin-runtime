@@ -310,9 +310,7 @@ async fn invocation_requires_dedicated_ticket_and_current_config_and_body_bindin
         Some(tonic::Code::PermissionDenied)
     );
     let mut req = invocation(&host, &calls, 1);
-    req.get_mut()
-        .metadata
-        .insert("app_id".into(), "202".into());
+    req.get_mut().metadata.insert("app_id".into(), "202".into());
     assert_eq!(
         code(host.verify_call(&req).await),
         Some(tonic::Code::PermissionDenied)
@@ -436,7 +434,7 @@ async fn drain_tracks_cloned_admission_and_cancellation() {
 #[tokio::test]
 #[ignore = "requires explicitly owned FLARE_PLUGIN_TEST_DATABASE_URL"]
 async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() {
-    use crate::state_store::{PostgresAppStateStore, AppStateStore};
+    use crate::state_store::{AppStateStore, PostgresAppStateStore};
     let url = std::env::var("FLARE_PLUGIN_TEST_DATABASE_URL").unwrap();
     let pool = sqlx::PgPool::connect(&url).await.unwrap();
     let owned:bool=sqlx::query_scalar("SELECT current_database() LIKE 'flare_plugin_test_%' AND shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')='flare-plugin-owned/v1'").fetch_one(&pool).await.unwrap();
