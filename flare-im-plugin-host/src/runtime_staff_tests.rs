@@ -155,8 +155,8 @@ fn manifest() -> Vec<u8> {
         "admin": {
             "contractVersion": 1,
             "permissions": [
-                {"id": "read", "label": {"en-US": "View"}, "risk": "low", "defaultRoles": ["org_owner"]},
-                {"id": "manage", "label": {"en-US": "Manage"}, "risk": "high", "defaultRoles": ["org_owner"]}
+                {"id": "read", "label": {"en-US": "View"}, "risk": "low", "defaultRoles": ["tenant_owner"]},
+                {"id": "manage", "label": {"en-US": "Manage"}, "risk": "high", "defaultRoles": ["tenant_owner"]}
             ],
             "operations": [
                 {"id": "example.admin.list", "mode": "query", "permission": "read"},
