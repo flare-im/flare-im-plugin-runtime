@@ -3,18 +3,52 @@ use flare_grpc_proto::capability::{
     plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
 use flare_im_plugin_host::{
-    PluginRuntimeHost, resource::HostResourceClient, runtime::ConfigurationValidator, serve_bounded,
+    HostSettings, PluginRuntimeHost, resource::HostResourceClient, runtime::ConfigurationValidator,
+    serve_bounded,
 };
 use flare_im_plugin_wasm::{WasmSandbox, service::WasmPluginService};
-use std::{sync::Arc, time::Duration};
+use flare_im_server_runtime::config::{
+    ConfigArgs, ConfigTree, Flow, Product, ServiceEntry, ServiceSection, Validate,
+    handle_config_flags,
+};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+
+/// The generic WASM runner (`docs/design/server-config-loading.md` §10): `product` is the
+/// deployment identity, `services.wasm` where the artifacts are and where to listen.
+const PRODUCT: Product = Product {
+    name: "wasm",
+    env_prefix: "FLARE_PLUGIN_WASM",
+    services: &[ServiceEntry {
+        key: "wasm",
+        discovery_name: "flare-plugin-wasm",
+        default_port: 7903,
+    }],
+};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WasmSection {
+    artifact_dir: PathBuf,
+    listen: Option<SocketAddr>,
+}
+impl ServiceSection for WasmSection {
+    const KEY: &'static str = "wasm";
+}
+impl Validate for WasmSection {}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let directory = std::env::var("FLARE_PLUGIN_ARTIFACT_DIR")?;
-    let (host, sandbox) = PluginRuntimeHost::from_env_with(|manifest| {
+    let (args, _) = ConfigArgs::extract(std::env::args())?;
+    let tree = ConfigTree::load(&PRODUCT, &args)?;
+    let settings: HostSettings = tree.product()?;
+    let section: WasmSection = tree.service()?;
+    if handle_config_flags(&tree) == Flow::Exit {
+        return Ok(());
+    }
+    let (host, sandbox) = PluginRuntimeHost::from_settings_with(&settings, |manifest| {
         let sandbox = Arc::new(WasmSandbox::from_directory(
             manifest,
-            std::path::Path::new(&directory),
+            &section.artifact_dir,
         )?);
         let validator = sandbox.clone();
         let validate: Arc<ConfigurationValidator> = Arc::new(move |configuration| {
@@ -25,15 +59,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok((validate, sandbox))
     })
     .await?;
-    let resources = match std::env::var("FLARE_PLUGIN_HOST_BRIDGE_URL") {
-        Ok(url) => Some(HostResourceClient::connect(&url).await?),
-        Err(std::env::VarError::NotPresent) => None,
-        Err(_) => return Err("invalid host bridge configuration".into()),
+    let resources = match &settings.bridge_url {
+        Some(url) => Some(HostResourceClient::connect(url).await?),
+        None => None,
     };
     let service = WasmPluginService::new(host.clone(), sandbox, resources)?;
-    let address = std::env::var("FLARE_PLUGIN_LISTEN")
-        .unwrap_or_else(|_| "127.0.0.1:7903".into())
-        .parse()?;
+    let address = section
+        .listen
+        .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 7903)));
     let control = host.clone();
     serve_bounded(host, Duration::from_secs(30), move |stop| async move {
         tonic::transport::Server::builder()

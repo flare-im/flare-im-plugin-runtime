@@ -33,13 +33,15 @@ flare-plugin dev ./acme.poll --app 201 --url http://127.0.0.1:50051 \
 
 开发版本不进市场，也不出现在注册表列表、版本详情和部署列表里，不能发布，不能用 `plugin_config.put` 绑定，投影也不能引用它。声明的操作和权限全部授予，功能按 `defaultEnabled`，同一插件已有的正式安装被它顶替。这些只发生在开发应用里。
 
-本机进程按正常方式组合 `PluginRuntimeHost`，环境变量要和登记内容对上：
+本机进程按正常方式组合 `PluginRuntimeHost`。它的部署身份是插件配置树的 `product` 段（`HostSettings`），要和登记内容对上。下面以插件 id `demo` 为例，前缀是 `FLARE_PLUGIN_DEMO`：
 
-- `FLARE_PLUGIN_DEPLOYMENT_ID`：默认 `dev-<pluginId>`，用 `--deployment-id` 改，必须以 `dev-` 开头。两个应用同时开发同一插件时各用一个。
-- `FLARE_PLUGIN_GRPC_AUTHORITY`：和 `--process` 相同，命令也读这个变量。地址要从 Capability 所在的位置能连上。
-- `FLARE_PLUGIN_MANIFEST_PATH`：指向同一个 `manifest.json`。Core 记录的摘要按文件字节算，所以不会像 `pack` 那样补素材表。
-- `FLARE_PLUGIN_CALL_PUBLIC_KEYS`：用开发栈的公钥。
-- 宿主启动时仍然校验 Manifest 签名。用自己的开发密钥签，把公钥写进 `FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY`。
+- `product.deployment_id`（`FLARE_PLUGIN_DEMO__PRODUCT__DEPLOYMENT_ID`）：默认 `dev-<pluginId>`，用 `--deployment-id` 改，必须以 `dev-` 开头。两个应用同时开发同一插件时各用一个。
+- `product.grpc_authority`（`FLARE_PLUGIN_DEMO__PRODUCT__GRPC_AUTHORITY`）：和 `--process` 相同。地址要从 Capability 所在的位置能连上。
+- `product.manifest_path`（`FLARE_PLUGIN_DEMO__PRODUCT__MANIFEST_PATH`）：指向同一个 `manifest.json`。Core 记录的摘要按文件字节算，所以不会像 `pack` 那样补素材表。
+- `FLARE_PLUGIN_CALL_PUBLIC_KEYS`：密钥，名字不变，用开发栈的公钥。
+- 宿主启动时仍然校验 Manifest 签名。用自己的开发密钥签，签名写进 `FLARE_PLUGIN_MANIFEST_SIGNATURE`，公钥写进 `FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY`。发布者身份写进 `product.publisher.id` 和 `product.publisher.key_id`。
+
+`<binary> --check-config` 会列出缺的项和每项的来源。完整规则见工作区 `docs/design/server-config-loading.md` §10。
 
 Manifest 必须带 `artifact`，占位内容也行。宿主只在启动时读一次 Manifest，改完要带新签名重启进程，否则摘要对不上，调用报投影过期。改同一版本号的 Manifest 时，别的应用如果在用这个版本的旧内容，登记会被拒绝，换一个版本号。
 
@@ -66,7 +68,7 @@ Hook 不是插件，不走打包和发布。运行 `flare-plugin new hook spam-f
 
 业务处理器先调用 `flare_im_plugin_host::verify_user_call(&request, &host).await?`，保留返回的 `VerifiedPluginUser`（含准入 guard 和配置快照），再将它传给 `resource::HostResourceClient::read`。请求类型使用 `flare_im_plugin_protocol::resource::ResourceRequest::ConversationRead {}`；响应可反序列化为 `ConversationView`。另外两个只读能力是分页参与人和当前群成员。API 不接受插件指定 app、actor、conversation、group、URL 或 SQL；群 ID 由 Core 从已授权会话导出。
 
-客户端仅连接运维指定的 `FLARE_PLUGIN_HOST_BRIDGE_URL`，不从应用配置选择上游。它转交独立调用票据，不获取用户 bearer 或 Cell 签名密钥。Core 对同一原始调用提供跨实例最多 8 次回调预算，并在返回资源前再次检查授权。请求失败应返回受控错误；不要用缓存授权或自报身份绕过拒绝。
+客户端仅连接运维指定的 `product.bridge_url`（`FLARE_PLUGIN_<ID>__PRODUCT__BRIDGE_URL`），不从应用配置选择上游。它转交独立调用票据，不获取用户 bearer 或 Cell 签名密钥。Core 对同一原始调用提供跨实例最多 8 次回调预算，并在返回资源前再次检查授权。请求失败应返回受控错误；不要用缓存授权或自报身份绕过拒绝。
 
 服务端 WASM 使用同一 Host/Runtime RPC，详见 `flare-im-plugin-wasm/README.md`；guest 仅可通过受限 `flare_host.call` 访问已声明的只读能力。不会获得文件、网络、进程或原始调用票据。
 
@@ -83,7 +85,7 @@ Hook 不是插件，不走打包和发布。运行 `flare-plugin new hook spam-f
 用户调用的结果可以带 `data.sharedState`，由 Core 发布给会话全体成员。没有调用在途的变更（截止自动结束、控制台关闭）用部署自己的运行时凭据写：
 
 1. 在会产生状态变更的 operation 上声明 `hostCapabilities: ["im.plugin.entity_state.publish"]`，并在它的某个权限 `dataScopes` 中声明同名范围。Core 只发布声明了写能力的操作的结果，运行时凭据也要求至少一个已审批的操作声明它。
-2. 运维为每个部署生成独立的 Ed25519 密钥：私钥种子（32 字节，标准 base64）配置为 `FLARE_PLUGIN_RUNTIME_SIGNING_KEY`，密钥 id 配置为 `FLARE_PLUGIN_RUNTIME_KEY_ID`；公钥登记到 Core capability 的 `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS`（`[{"key_id","deployment_id","public_key_base64"}]`，每把只验证登记的部署）。两个变量要么都配、要么都不配；都不配时插件不能主动发布。
+2. 运维为每个部署生成独立的 Ed25519 密钥：私钥种子（32 字节，标准 base64）放在密钥变量里并以 `product.runtime_credential.signing_key = "env:FLARE_PLUGIN_RUNTIME_SIGNING_KEY"` 引用，密钥 id 写进 `product.runtime_credential.key_id`；公钥登记到 Core capability 的 `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS`（`[{"key_id","deployment_id","public_key_base64"}]`，每把只验证登记的部署）。不写 `runtime_credential` 时插件不能主动发布。
 3. 调用 `resource::HostResourceClient::publish_entity_state(&host, app, grant_id, state)`。宿主读取该应用 grant 的当前修订号，确认已启用且未过期，再对请求体原文签发 30 秒的 `x-flare-plugin-runtime` 凭据。返回 `EntityStatePublishView`，`published`、`duplicate`、`stale` 都算成功。
 
 `version` 对每个实体严格递增，Core 只保留最高版本；同一版本从结果和主动发布各送一次是幂等的。

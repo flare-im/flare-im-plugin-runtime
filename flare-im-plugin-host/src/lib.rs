@@ -13,13 +13,15 @@ mod lifecycle;
 pub mod resource;
 pub mod runtime;
 pub mod service;
+pub mod settings;
 pub mod state_store;
 pub use call_context::{
     VerifiedPluginStaff, VerifiedPluginSystem, VerifiedPluginUser, verify_staff_call,
     verify_system_call, verify_user_call,
 };
 pub use lifecycle::{RuntimeWork, ServeError, serve_bounded, shutdown_signal};
-pub use runtime::{PluginRuntimeHost, RuntimeWrite, app_state_request, runtime_signer_from_env};
+pub use runtime::{PluginRuntimeHost, RuntimeWrite, app_state_request};
+pub use settings::HostSettings;
 
 /// 完整文档。
 ///

@@ -16,15 +16,17 @@ Manifest 使用公共 `flare-im-plugin-protocol` 的 `runtime.kind=wasm`：
 }
 ```
 
-模块路径必须位于运维提供的 `FLARE_PLUGIN_ARTIFACT_DIR` 内；读取后复核签名 Manifest 的精确 SHA-256，不信任文件名、目录登记或 Inspect 自报。模块上限 1 MiB。发布者和平台使用分离密钥，第三方进程不持有 Cell 或平台私钥。
+模块路径必须位于运维提供的 `services.wasm.artifact_dir` 内；读取后复核签名 Manifest 的精确 SHA-256，不信任文件名、目录登记或 Inspect 自报。模块上限 1 MiB。发布者和平台使用分离密钥，第三方进程不持有 Cell 或平台私钥。
 
-先按 `../flare-im-plugin-host/initial/runtime.sql` 与 `grants.sql` 显式创建运行 schema/角色；宿主不执行 DDL。基础环境变量与 gRPC 宿主相同，额外提供：
+先按 `../flare-im-plugin-host/initial/runtime.sql` 与 `grants.sql` 显式创建运行 schema/角色；宿主不执行 DDL。
 
-| 变量 | 用途 |
+运行器读配置树：产品 `wasm`，前缀 `FLARE_PLUGIN_WASM`。`product` 段是部署身份，与 gRPC 宿主相同（见 `flare-im-plugin-host` 的 `HostSettings`）。另外提供：
+
+| 配置项（覆盖变量） | 用途 |
 |---|---|
-| `FLARE_PLUGIN_ARTIFACT_DIR` | 只读发布产物目录 |
-| `FLARE_PLUGIN_HOST_BRIDGE_URL` | 可选的受信 Core 资源桥固定地址；声明宿主能力的模块需要配置 |
-| `FLARE_PLUGIN_LISTEN` | 本进程 gRPC 监听，默认 `127.0.0.1:7903` |
+| `services.wasm.artifact_dir`（`FLARE_PLUGIN_WASM__SERVICES__WASM__ARTIFACT_DIR`） | 只读发布产物目录 |
+| `product.bridge_url`（`FLARE_PLUGIN_WASM__PRODUCT__BRIDGE_URL`） | 可选的受信 Core 资源桥固定地址；声明宿主能力的模块需要配置 |
+| `services.wasm.listen`（`FLARE_PLUGIN_WASM__SERVICES__WASM__LISTEN`） | 本进程 gRPC 监听，默认 `127.0.0.1:7903` |
 
 进程启动读取同一份已验证 Manifest，编译一次模块；每个配置校验、业务调用都创建 fresh Store。应用安装和启停不重启进程；模块版本不可变，更换模块应发布新版本/部署，再执行已有审批与版本切换流程。
 

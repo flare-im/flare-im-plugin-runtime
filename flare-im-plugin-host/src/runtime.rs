@@ -1,7 +1,9 @@
 //! Shared multi-app runtime on the plugin's existing gRPC listener. Core's
 //! reconciler delivers app states, and Core forwards the platform's data jobs, under Core
 //! system tickets (`FLARE_PLUGIN_CALL_PUBLIC_KEYS`, the keys of every other ticket).
-use crate::{VerifiedPluginStaff, VerifiedPluginSystem, VerifiedPluginUser};
+use crate::{
+    VerifiedPluginStaff, VerifiedPluginSystem, VerifiedPluginUser, settings::HostSettings,
+};
 use flare_grpc_proto::capability::{
     GenericRequest, PluginAppState, PluginAppStateAck, PluginRuntimeInspectRequest,
     PluginRuntimeInspectResponse, plugin_runtime_service_server::PluginRuntimeService,
@@ -41,13 +43,6 @@ mod system_tests;
 mod tests;
 
 pub type ConfigurationValidator = dyn Fn(&Value) -> Result<(), Status> + Send + Sync;
-/// Key id of this deployment's runtime credential key, as registered with Core.
-pub const RUNTIME_KEY_ID_ENV: &str = "FLARE_PLUGIN_RUNTIME_KEY_ID";
-/// Base64 of the raw 32-byte Ed25519 seed of the runtime credential key. Core
-/// registers its public key for this deployment only
-/// (`FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS`). Independent of publisher, Cell and
-/// call-signing keys.
-pub const RUNTIME_SIGNING_KEY_ENV: &str = "FLARE_PLUGIN_RUNTIME_SIGNING_KEY";
 /// Lifetime of one runtime credential; well under [`MAX_RUNTIME_CALL_TTL_MS`].
 const RUNTIME_CREDENTIAL_TTL_MS: i64 = 30_000;
 /// `state` as Core delivers it: a request carrying the ticket for exactly this state. For plugin
@@ -146,37 +141,20 @@ impl std::fmt::Debug for RuntimeWrite {
     }
 }
 
-/// The runtime credential key from [`RUNTIME_KEY_ID_ENV`] and
-/// [`RUNTIME_SIGNING_KEY_ENV`]: both or neither. Neither: `Ok(None)`, and the
-/// deployment cannot publish on its own (deadlines, console changes).
-pub fn runtime_signer_from_env() -> Result<Option<PluginRuntimeSigner>, Box<dyn std::error::Error>>
-{
-    runtime_signer_from(
-        std::env::var(RUNTIME_KEY_ID_ENV).ok(),
-        std::env::var(RUNTIME_SIGNING_KEY_ENV).ok(),
-    )
-}
-fn runtime_signer_from(
-    key_id: Option<String>,
-    seed: Option<String>,
-) -> Result<Option<PluginRuntimeSigner>, Box<dyn std::error::Error>> {
+/// The runtime credential key Core registered for this deployment only
+/// ([`crate::settings::RuntimeCredential`]).
+fn runtime_signer(
+    key_id: &str,
+    seed: &str,
+) -> Result<PluginRuntimeSigner, Box<dyn std::error::Error>> {
     use base64::{Engine, engine::general_purpose::STANDARD};
-    let present = |v: &Option<String>| v.as_deref().is_some_and(|v| !v.trim().is_empty());
-    match (present(&key_id), present(&seed)) {
-        (false, false) => Ok(None),
-        (true, true) => {
-            let seed: [u8; 32] = STANDARD
-                .decode(seed.unwrap_or_default().trim())
-                .ok()
-                .and_then(|v| v.try_into().ok())
-                .ok_or_else(|| format!("{RUNTIME_SIGNING_KEY_ENV} is invalid"))?;
-            Ok(Some(
-                PluginRuntimeSigner::new(key_id.unwrap_or_default().trim().to_owned(), seed)
-                    .map_err(|_| format!("{RUNTIME_KEY_ID_ENV} is invalid"))?,
-            ))
-        }
-        _ => Err(format!("{RUNTIME_KEY_ID_ENV} and {RUNTIME_SIGNING_KEY_ENV} go together").into()),
-    }
+    let seed: [u8; 32] = STANDARD
+        .decode(seed.trim())
+        .ok()
+        .and_then(|v| v.try_into().ok())
+        .ok_or("product.runtime_credential.signing_key is invalid")?;
+    Ok(PluginRuntimeSigner::new(key_id.trim().to_owned(), seed)
+        .map_err(|_| "product.runtime_credential.key_id is invalid")?)
 }
 
 /// Unique across calls and replicas: time, a per-process random value and a
@@ -222,27 +200,29 @@ fn projection_stale() -> Status {
     Status::unavailable(PROJECTION_STALE_MESSAGE)
 }
 impl PluginRuntimeHost {
-    /// Standalone plugin composition. Public keys and signed release artifacts
-    /// are operator-provisioned; no Cell or platform private key is loaded.
-    pub async fn from_env(
+    /// Standalone plugin composition from the deployment's [`HostSettings`]. Public keys and
+    /// signed release artifacts are operator-provisioned; no Cell or platform private key is loaded.
+    pub async fn from_settings(
+        settings: &HostSettings,
         validate: Arc<ConfigurationValidator>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        Self::from_env_with(|_| Ok((validate, ())))
+        Self::from_settings_with(settings, |_| Ok((validate, ())))
             .await
             .map(|(host, ())| host)
     }
     /// Build optional execution machinery from the same verified manifest bytes
     /// used by the host. Avoids unsigned re-reads and partially initialized hosts.
-    pub async fn from_env_with<T>(
+    pub async fn from_settings_with<T>(
+        settings: &HostSettings,
         build: impl FnOnce(
             &VerifiedManifest,
         )
             -> Result<(Arc<ConfigurationValidator>, T), Box<dyn std::error::Error>>,
     ) -> Result<(Self, T), Box<dyn std::error::Error>> {
         use base64::{Engine, engine::general_purpose::STANDARD};
-        let path = std::env::var("FLARE_PLUGIN_MANIFEST_PATH")?;
+        let path = &settings.manifest_path;
         let limit = flare_im_plugin_protocol::manifest::MAX_MANIFEST_BYTES as u64;
-        if std::fs::metadata(&path)?.len() > limit {
+        if std::fs::metadata(path)?.len() > limit {
             return Err("manifest exceeds limit".into());
         }
         use std::io::Read;
@@ -251,17 +231,16 @@ impl PluginRuntimeHost {
             .take(limit + 1)
             .read_to_end(&mut raw)?;
         let mut trust = flare_im_plugin_protocol::signature::PublisherTrustStore::default();
-        let key_id = std::env::var("FLARE_PLUGIN_PUBLISHER_KEY_ID")?;
-        let publisher = std::env::var("FLARE_PLUGIN_PUBLISHER_ID")?;
+        let publisher = &settings.publisher;
         let public: [u8; 32] = STANDARD
-            .decode(std::env::var("FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY")?)?
+            .decode(publisher.public_key.expose().trim())?
             .try_into()
             .map_err(|_| "invalid publisher public key")?;
-        trust.insert(key_id.clone(), publisher, public)?;
+        trust.insert(publisher.key_id.clone(), publisher.id.clone(), public)?;
         let manifest = trust.verify(
             &raw,
-            &key_id,
-            &std::env::var("FLARE_PLUGIN_MANIFEST_SIGNATURE")?,
+            &publisher.key_id,
+            settings.manifest_signature.expose().trim(),
         )?;
         let (validate, attachment) = build(&manifest)?;
         let artifact = manifest
@@ -272,25 +251,28 @@ impl PluginRuntimeHost {
             .digest
             .clone();
         let deployment = PluginDeployment {
-            deployment_id: std::env::var("FLARE_PLUGIN_DEPLOYMENT_ID")?,
+            deployment_id: settings.deployment_id.clone(),
             plugin_id: manifest.manifest().plugin_id.clone(),
             plugin_version: manifest.manifest().version.clone(),
             manifest_digest: manifest.digest().into(),
             artifact_digest: artifact,
-            grpc_authority: std::env::var("FLARE_PLUGIN_GRPC_AUTHORITY")?,
+            grpc_authority: settings.grpc_authority.clone(),
         };
-        let raw_keys = std::env::var("FLARE_PLUGIN_CALL_PUBLIC_KEYS")?;
-        let calls = PluginCallVerifier::from_public_keys_json(&raw_keys)?;
-        let runtime_signer = runtime_signer_from_env()?;
+        let calls = PluginCallVerifier::from_public_keys_json(settings.call_public_keys.expose())?;
+        let runtime_signer = settings
+            .runtime_credential
+            .as_ref()
+            .map(|c| runtime_signer(&c.key_id, c.signing_key.expose()))
+            .transpose()?;
         let host = Self::new(
             manifest,
             deployment,
             calls,
             validate,
             Arc::new(
-                super::state_store::PostgresAppStateStore::connect(&std::env::var(
-                    "FLARE_PLUGIN_RUNTIME_DATABASE_URL",
-                )?)
+                super::state_store::PostgresAppStateStore::connect(
+                    settings.state_database_url.expose(),
+                )
                 .await?,
             ),
         )?;
@@ -384,7 +366,7 @@ impl PluginRuntimeHost {
         Ok(self)
     }
     /// Attach this deployment's runtime credential key (see
-    /// [`runtime_signer_from_env`]) before the host is shared.
+    /// [`HostSettings::runtime_credential`]) before the host is shared.
     pub fn with_runtime_signer(
         mut self,
         signer: PluginRuntimeSigner,

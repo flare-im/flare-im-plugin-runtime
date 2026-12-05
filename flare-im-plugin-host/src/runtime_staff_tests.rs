@@ -595,21 +595,11 @@ async fn runtime_writes_are_signed_for_the_exact_body_under_the_current_grant() 
 }
 
 #[test]
-fn runtime_signer_environment_values() {
-    assert!(runtime_signer_from(None, None).unwrap().is_none());
-    assert!(
-        runtime_signer_from(Some(" ".into()), Some("".into()))
-            .unwrap()
-            .is_none()
-    );
-    assert!(runtime_signer_from(Some("k1".into()), None).is_err());
-    assert!(runtime_signer_from(None, Some(STANDARD.encode([1; 32]))).is_err());
-    assert!(runtime_signer_from(Some("k1".into()), Some("not base64".into())).is_err());
-    assert!(runtime_signer_from(Some("k1".into()), Some(STANDARD.encode([1; 31]))).is_err());
-    assert!(runtime_signer_from(Some("bad id!".into()), Some(STANDARD.encode([1; 32]))).is_err());
-    let signer = runtime_signer_from(Some(" k1 ".into()), Some(STANDARD.encode([1; 32])))
-        .unwrap()
-        .unwrap();
+fn runtime_credential_values() {
+    assert!(runtime_signer("k1", "not base64").is_err());
+    assert!(runtime_signer("k1", &STANDARD.encode([1; 31])).is_err());
+    assert!(runtime_signer("bad id!", &STANDARD.encode([1; 32])).is_err());
+    let signer = runtime_signer(" k1 ", &STANDARD.encode([1; 32])).unwrap();
     assert_eq!(signer.key_id(), "k1");
 }
 

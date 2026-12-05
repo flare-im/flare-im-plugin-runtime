@@ -24,7 +24,7 @@ flare-im-plugin-host = "0.1.1"
 
 ## 员工调用与主动写入
 
-manifest `admin` 段声明的管理操作（`PluginManifest::admin_operations()`）由租户员工经 Core `dispatch_admin` 调用，用 `verify_staff_call(request, &runtime)` 校验：部署、grant 修订号与配置摘要的检查和 `verify_user_call` 相同，权限码须等于该操作声明的码，`requiresReason` 的操作须带原因，用户票据一律拒绝；用户票据也到不了管理操作。没有调用在途时（截止、控制台变更），部署经 `HostResourceClient::publish_entity_state` 发布实体共享状态，用自己的运行时密钥（`FLARE_PLUGIN_RUNTIME_KEY_ID`、`FLARE_PLUGIN_RUNTIME_SIGNING_KEY`）对请求原文签名；Core 在 `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS` 里按部署登记公钥。详见 [开发插件](docs/build-your-own-plugin.md)。
+manifest `admin` 段声明的管理操作（`PluginManifest::admin_operations()`）由租户员工经 Core `dispatch_admin` 调用，用 `verify_staff_call(request, &runtime)` 校验：部署、grant 修订号与配置摘要的检查和 `verify_user_call` 相同，权限码须等于该操作声明的码，`requiresReason` 的操作须带原因，用户票据一律拒绝；用户票据也到不了管理操作。没有调用在途时（截止、控制台变更），部署经 `HostResourceClient::publish_entity_state` 发布实体共享状态，用自己的运行时密钥（`HostSettings::runtime_credential`）对请求原文签名；Core 在 `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS` 里按部署登记公钥。详见 [开发插件](docs/build-your-own-plugin.md)。
 
 ## 检查
 

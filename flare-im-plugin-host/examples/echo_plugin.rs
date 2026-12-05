@@ -12,7 +12,11 @@ use flare_grpc_proto::capability::extension_plugin_service_server::{
 };
 use flare_grpc_proto::capability::plugin_runtime_service_server::PluginRuntimeServiceServer;
 use flare_grpc_proto::capability::{GenericRequest, GenericResponse};
-use flare_im_plugin_host::PluginRuntimeHost;
+use flare_im_plugin_host::{HostSettings, PluginRuntimeHost};
+use flare_im_server_runtime::config::{
+    ConfigArgs, ConfigTree, Flow, Product, ServiceEntry, ServiceSection, Validate,
+    handle_config_flags,
+};
 use tonic::{Request, Response, Status, transport::Server};
 
 /// 声明清单。**它就是边界** —— 不在这里的 operation，平台会在到达本进程前拒掉。
@@ -80,17 +84,49 @@ impl ExtensionPluginService for EchoPlugin {
     }
 }
 
+/// 本插件的配置树（`FLARE_PLUGIN_ECHO_CONFIG` 目录或 `FLARE_PLUGIN_ECHO__*` 覆盖变量）。
+/// `product` 段是宿主的部署身份，`services.echo` 段是插件自己的。
+const PRODUCT: Product = Product {
+    name: "echo",
+    env_prefix: "FLARE_PLUGIN_ECHO",
+    services: &[ServiceEntry {
+        key: "echo",
+        discovery_name: "flare-plugin-echo",
+        default_port: 7901,
+    }],
+};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EchoSection {
+    listen: Option<SocketAddr>,
+}
+impl ServiceSection for EchoSection {
+    const KEY: &'static str = "echo";
+}
+impl Validate for EchoSection {}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let listen: SocketAddr = std::env::var("ECHO_PLUGIN_LISTEN")
-        .unwrap_or_else(|_| "127.0.0.1:7901".into())
-        .parse()?;
-    let runtime = PluginRuntimeHost::from_env(Arc::new(|config| {
-        if config.as_object().is_none_or(|v| !v.is_empty()) {
-            return Err(Status::invalid_argument("echo configuration must be empty"));
-        }
-        Ok(())
-    }))
+    let (args, _) = ConfigArgs::extract(std::env::args())?;
+    let tree = ConfigTree::load(&PRODUCT, &args)?;
+    let host: HostSettings = tree.product()?;
+    let section: EchoSection = tree.service()?;
+    if handle_config_flags(&tree) == Flow::Exit {
+        return Ok(());
+    }
+    let listen = section
+        .listen
+        .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 7901)));
+    let runtime = PluginRuntimeHost::from_settings(
+        &host,
+        Arc::new(|config| {
+            if config.as_object().is_none_or(|v| !v.is_empty()) {
+                return Err(Status::invalid_argument("echo configuration must be empty"));
+            }
+            Ok(())
+        }),
+    )
     .await?;
     if runtime.manifest().operation_ids() != OPERATIONS.iter().map(|s| s.to_string()).collect() {
         return Err("echo manifest operations do not match implementation".into());

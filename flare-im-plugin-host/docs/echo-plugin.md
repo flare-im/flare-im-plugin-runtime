@@ -8,20 +8,22 @@ cargo run --manifest-path flare-im-plugin-host/Cargo.toml --example echo_plugin
 
 Provision a publisher-signed Manifest with `example.echo.say` and `example.echo.upper`, gRPC runtime and artifact digest. Configuration is an empty object. Register the same signed release and shared deployment through the existing platform API; apply, approve, configure and enable per app. See the workspace [runtime operations guide](../../../docs/design/plugin-runtime-operations.md).
 
-| Variable | Meaning |
+The example reads its configuration tree, product `echo` with prefix `FLARE_PLUGIN_ECHO`. Use files under `FLARE_PLUGIN_ECHO_CONFIG` or `FLARE_PLUGIN_ECHO__<PATH>` override variables. `--check-config` lists what is missing, and `--print-config` shows where each value came from. Secrets stay in their own variables and are read by reference; the documented names below are the default references.
+
+| Key (override variable) | Meaning |
 |---|---|
-| `ECHO_PLUGIN_LISTEN` | Optional bind address; defaults to `127.0.0.1:7901` |
-| `FLARE_PLUGIN_MANIFEST_PATH` | Original publisher-signed release Manifest file |
-| `FLARE_PLUGIN_MANIFEST_SIGNATURE` | Detached Ed25519 signature, Base64 |
-| `FLARE_PLUGIN_PUBLISHER_KEY_ID` | Pinned publisher key ID |
-| `FLARE_PLUGIN_PUBLISHER_ID` | Pinned publisher identity |
-| `FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY` | Base64 raw 32-byte public key |
-| `FLARE_PLUGIN_DEPLOYMENT_ID` | Operator-registered immutable deployment identity |
-| `FLARE_PLUGIN_GRPC_AUTHORITY` | Operator-registered shared service URL |
-| `FLARE_PLUGIN_CALL_PUBLIC_KEYS` | JSON array of `{key_id, public_key_base64}`; Core's invocation keys, which also verify the system ticket of `PluginRuntimeService.ApplyApp` |
-| `FLARE_PLUGIN_RUNTIME_DATABASE_URL` | PostgreSQL state store shared by replicas of this deployment; distinct least-privilege role |
-| `FLARE_PLUGIN_RUNTIME_KEY_ID` | Optional, with the next one: key id of this deployment's runtime credential key |
-| `FLARE_PLUGIN_RUNTIME_SIGNING_KEY` | Optional: Base64 raw 32-byte Ed25519 seed for host writes with no call in flight; Core registers the public key for this deployment only in `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS` |
+| `services.echo.listen` (`FLARE_PLUGIN_ECHO__SERVICES__ECHO__LISTEN`) | Optional bind address; defaults to `127.0.0.1:7901` |
+| `product.manifest_path` (`FLARE_PLUGIN_ECHO__PRODUCT__MANIFEST_PATH`) | Original publisher-signed release Manifest file |
+| `product.manifest_signature` (secret, default `env:FLARE_PLUGIN_MANIFEST_SIGNATURE`) | Detached Ed25519 signature, Base64 |
+| `product.publisher.key_id` (`FLARE_PLUGIN_ECHO__PRODUCT__PUBLISHER__KEY_ID`) | Pinned publisher key ID |
+| `product.publisher.id` (`FLARE_PLUGIN_ECHO__PRODUCT__PUBLISHER__ID`) | Pinned publisher identity |
+| `product.publisher.public_key` (secret, default `env:FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY`) | Base64 raw 32-byte public key |
+| `product.deployment_id` (`FLARE_PLUGIN_ECHO__PRODUCT__DEPLOYMENT_ID`) | Operator-registered immutable deployment identity |
+| `product.grpc_authority` (`FLARE_PLUGIN_ECHO__PRODUCT__GRPC_AUTHORITY`) | Operator-registered shared service URL |
+| `product.call_public_keys` (secret, default `env:FLARE_PLUGIN_CALL_PUBLIC_KEYS`) | JSON array of `{key_id, public_key_base64}`; Core's invocation keys, which also verify the system ticket of `PluginRuntimeService.ApplyApp` |
+| `product.state_database_url` (secret, default `env:FLARE_PLUGIN_RUNTIME_DATABASE_URL`) | PostgreSQL state store shared by replicas of this deployment; distinct least-privilege role |
+| `product.runtime_credential.key_id` (`FLARE_PLUGIN_ECHO__PRODUCT__RUNTIME_CREDENTIAL__KEY_ID`) | Optional, with the next one: key id of this deployment's runtime credential key |
+| `product.runtime_credential.signing_key` (secret reference, e.g. `env:FLARE_PLUGIN_RUNTIME_SIGNING_KEY`) | Base64 raw 32-byte Ed25519 seed for host writes with no call in flight; Core registers the public key for this deployment only in `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS` |
 
 Provision `initial/runtime.sql` explicitly with a schema owner, then apply `initial/grants.sql` with psql `-v runtime_role=<unique-plugin-role>`. The runtime process never performs DDL. Do not share a state-store role/schema with an unrelated plugin. Replicas must use the same authoritative database; asynchronous read replicas are unsuitable for authorization.
 
