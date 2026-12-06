@@ -18,7 +18,7 @@ Start with [Build your own plugin](flare-im-plugin-host/docs/build-your-own-plug
 Each crate is self-contained; there is no root `Cargo.toml`. Path dependencies point at sibling checkouts, so clone these next to this repository:
 
 - [flare-im-plugin-sdk](https://github.com/flare-im/flare-im-plugin-sdk), for `flare-im-plugin-protocol`
-- [flare-im-protocol-grpc](https://github.com/flare-im/flare-im-protocol-grpc)
+- [flare-im-core-protocol-grpc](https://github.com/flare-im/flare-im-core-protocol-grpc)
 - [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime)
 
 The protobuf compiler must be on PATH.

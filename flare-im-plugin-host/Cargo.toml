@@ -14,7 +14,7 @@ categories = ["api-bindings"]
 readme = "README.md"
 
 [dependencies]
-flare-grpc-proto = { version = "2.4.0", path = "../../flare-im-protocol-grpc" }
+flare-grpc-proto = { version = "2.4.0", path = "../../flare-im-core-protocol-grpc" }
 flare-im-server-runtime = { version = "1.1.1", path = "../../flare-im-server-runtime", features = ["grpc"] }
 tonic = "0.14"
 tokio = { version = "1.40", features = ["time", "sync", "signal", "fs", "io-util"] }

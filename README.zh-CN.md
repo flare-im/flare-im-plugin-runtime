@@ -19,7 +19,7 @@ Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-
 每个 crate 自成一体，仓根没有 `Cargo.toml`。path 依赖指向同级检出，请在本仓旁边检出：
 
 - [flare-im-plugin-sdk](https://github.com/flare-im/flare-im-plugin-sdk)，提供 `flare-im-plugin-protocol`
-- [flare-im-protocol-grpc](https://github.com/flare-im/flare-im-protocol-grpc)
+- [flare-im-core-protocol-grpc](https://github.com/flare-im/flare-im-core-protocol-grpc)
 - [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime)
 
 并安装 `protoc`。
