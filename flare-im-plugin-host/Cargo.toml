@@ -22,7 +22,7 @@ tracing = "0.1"
 thiserror = "2"
 flare-im-plugin-protocol = { version = "0.3.0", path = "../../flare-im-plugin-sdk/flare-im-plugin-protocol" }
 
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres"] }
 serde_json = "1"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
@@ -32,7 +32,7 @@ prost-types = "0.14"
 # 是因为外部读者拿到的是 .crate 包与 docs.rs —— 包外的目录他们看不到。
 [dev-dependencies]
 tokio-stream = { version = "0.1", features = ["net"] }
-ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
+ed25519-dalek = { version = "3.0.0", features = ["pkcs8", "pem"] }
 prost-types = "0.14"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }

@@ -1,0 +1,7 @@
+[advisories]
+ignore = [
+    # RUSTSEC-2026-0543：插件 host 依赖 Server Runtime 的共享错误及令牌时间类型。
+    # 此公告仅涉及 chrono 停止维护，所有版本均受影响。替换涉及这些跨仓公共接口。
+    # 撤销条件：上游完成时间类型迁移，本仓 lockfile 不再包含 chrono。见工作区 open-items。
+    "RUSTSEC-2026-0543",
+]
