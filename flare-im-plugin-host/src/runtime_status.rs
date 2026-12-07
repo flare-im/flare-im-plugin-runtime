@@ -49,7 +49,7 @@ pub(crate) mod fixture {
     use crate::state_store::MemoryStore;
     use base64::{Engine, engine::general_purpose::STANDARD};
     use ed25519_dalek::{Signer, SigningKey};
-    use flare_im_plugin_protocol::signature::PublisherTrustStore;
+    use flare_im_plugin_sdk_protocol::signature::PublisherTrustStore;
     use serde_json::json;
 
     /// The host and its store.
@@ -83,7 +83,7 @@ pub(crate) mod fixture {
         let host = PluginRuntimeHost::new(
             manifest,
             deployment,
-            flare_im_plugin_protocol::invocation::PluginCallVerifier::default(),
+            flare_im_plugin_sdk_protocol::invocation::PluginCallVerifier::default(),
             Arc::new(|_| Ok(())),
             store.clone(),
         )

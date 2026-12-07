@@ -1,4 +1,4 @@
-# flare-im-plugin-host
+# flare-im-plugin-runtime
 
 English · [中文](README.zh-CN.md)
 
@@ -7,7 +7,7 @@ The process SDK for Flare plugins: serves the app state Core delivers, verifies 
 ## Installation
 
 ```toml
-flare-im-plugin-host = "0.1.1"
+flare-im-plugin-runtime = "1.0.0"
 ```
 
 ## Shared runtime
@@ -20,7 +20,7 @@ For business calls, use `verify_user_call(request, &runtime)` to verify the inde
 
 ## Plugin server structure
 
-Business plugin servers follow the [development standard](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md): domain, application (separate command and query handlers), infrastructure and interface layers, with the shared skeleton from `flare-im-plugin-kit`.
+Business plugin servers follow the [development standard](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md): domain, application (separate command and query handlers), infrastructure and interface layers, with the shared skeleton from `flare-im-plugin-sdk`.
 
 ## Staff calls and runtime writes
 

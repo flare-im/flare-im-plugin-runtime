@@ -1,10 +1,10 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use flare_im_plugin_protocol::{
+use flare_im_plugin_runtime_wasm::*;
+use flare_im_plugin_sdk_protocol::{
     runtime::digest_bytes,
     signature::{PublisherTrustStore, VerifiedManifest},
 };
-use flare_im_plugin_wasm::*;
 use serde_json::json;
 use std::sync::{
     Arc,
@@ -21,7 +21,7 @@ fn signed_with_schema(
     pages: u32,
     fuel: u64,
     schema: Option<serde_json::Value>,
-) -> Result<VerifiedManifest, flare_im_plugin_protocol::ProtocolError> {
+) -> Result<VerifiedManifest, flare_im_plugin_sdk_protocol::ProtocolError> {
     let key = SigningKey::from_bytes(&[62; 32]);
     let scope = if host {
         vec!["im.conversation.read"]

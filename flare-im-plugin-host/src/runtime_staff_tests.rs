@@ -2,11 +2,11 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::{
     GenericResponse,
     plugin_host_bridge_service_server::{PluginHostBridgeService, PluginHostBridgeServiceServer},
 };
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     invocation::{
         PLUGIN_RUNTIME_HEADER, PluginCallClaims, PluginCallSigner, PluginRuntimeVerifier,
         PluginStaffCallClaims, plugin_permission,
@@ -21,7 +21,7 @@ const PLUGIN: &str = "example.admin";
 
 #[tokio::test]
 async fn tenant_calls_need_explicit_signed_scope_and_trusted_owner() {
-    use flare_im_plugin_protocol::invocation::PluginAdminScope;
+    use flare_im_plugin_sdk_protocol::invocation::PluginAdminScope;
     let mut raw: serde_json::Value = serde_json::from_slice(&manifest()).unwrap();
     raw["admin"]["operations"][0]["scope"] = json!("tenant");
     let f = fixture_with(serde_json::to_vec(&raw).unwrap(), None);

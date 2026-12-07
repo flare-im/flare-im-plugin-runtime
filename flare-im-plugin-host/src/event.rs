@@ -1,6 +1,6 @@
 //! A Core-authenticated asynchronous event. Construction is private to the verifier.
 use crate::{PluginRuntimeHost, protocol::event::PluginMessageEvent};
-use flare_grpc_proto::capability::GenericRequest;
+use flare_im_core_protocol_grpc::capability::GenericRequest;
 use tonic::{Request, Status};
 
 #[derive(Clone)]

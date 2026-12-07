@@ -7,12 +7,12 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use flare_grpc_proto::capability::extension_plugin_service_server::{
+use flare_im_core_protocol_grpc::capability::extension_plugin_service_server::{
     ExtensionPluginService, ExtensionPluginServiceServer,
 };
-use flare_grpc_proto::capability::plugin_runtime_service_server::PluginRuntimeServiceServer;
-use flare_grpc_proto::capability::{GenericRequest, GenericResponse};
-use flare_im_plugin_host::{HostSettings, PluginRuntimeHost};
+use flare_im_core_protocol_grpc::capability::plugin_runtime_service_server::PluginRuntimeServiceServer;
+use flare_im_core_protocol_grpc::capability::{GenericRequest, GenericResponse};
+use flare_im_plugin_runtime::{HostSettings, PluginRuntimeHost};
 use flare_im_server_runtime::config::{
     ConfigArgs, ConfigTree, Flow, Product, ServiceEntry, ServiceSection, Validate,
     handle_config_flags,
@@ -39,7 +39,7 @@ impl ExtensionPluginService for EchoPlugin {
                 ..Default::default()
             }));
         }
-        let identity = flare_im_plugin_host::verify_user_call(&request, &self.runtime).await?;
+        let identity = flare_im_plugin_runtime::verify_user_call(&request, &self.runtime).await?;
         let req = request.into_inner();
 
         // Any.value 直接就是 JSON 字节，不是 protobuf 编码。
@@ -134,7 +134,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let plugin = EchoPlugin {
         runtime: runtime.clone(),
     };
-    flare_im_plugin_host::serve_bounded(
+    flare_im_plugin_runtime::serve_bounded(
         runtime.clone(),
         std::time::Duration::from_secs(30),
         |stop| {

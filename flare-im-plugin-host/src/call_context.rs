@@ -3,7 +3,7 @@
 //! operations of its manifest's `admin` section, a platform system ticket for
 //! its `entityLifecycle.unbound` operations.
 use crate::runtime::PluginRuntimeHost;
-use flare_grpc_proto::capability::GenericRequest;
+use flare_im_core_protocol_grpc::capability::GenericRequest;
 use tonic::{Request, Status};
 #[derive(Clone)]
 pub struct VerifiedPluginUser {

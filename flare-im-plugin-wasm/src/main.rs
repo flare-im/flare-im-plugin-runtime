@@ -1,12 +1,12 @@
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::{
     extension_plugin_service_server::ExtensionPluginServiceServer,
     plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
-use flare_im_plugin_host::{
+use flare_im_plugin_runtime::{
     HostSettings, PluginRuntimeHost, resource::HostResourceClient, runtime::ConfigurationValidator,
     serve_bounded,
 };
-use flare_im_plugin_wasm::{WasmSandbox, service::WasmPluginService};
+use flare_im_plugin_runtime_wasm::{WasmSandbox, service::WasmPluginService};
 use flare_im_server_runtime::config::{
     ConfigArgs, ConfigTree, Flow, Product, ServiceEntry, ServiceSection, Validate,
     handle_config_flags,

@@ -11,14 +11,14 @@ Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-
 
 | 目录 | 内容 |
 |---|---|
-| `flare-im-plugin-host/` | `flare-im-plugin-host` crate：服务 Core 下发的应用状态，校验 Core 签发的票据，访问宿主能力。`docs/` 是插件指南与契约，`examples/` 是 Echo 示例，`initial/` 是运行 schema 与授权。 |
-| `flare-im-plugin-wasm/` | `flare-im-plugin-wasm` crate：建在宿主库之上、只开放声明能力的受限服务端 WASM 运行时。 |
+| `flare-im-plugin-host/` | `flare-im-plugin-runtime` crate：服务 Core 下发的应用状态，校验 Core 签发的票据，访问宿主能力。`docs/` 是插件指南与契约，`examples/` 是 Echo 示例，`initial/` 是运行 schema 与授权。 |
+| `flare-im-plugin-wasm/` | `flare-im-plugin-runtime-wasm` crate：建在宿主库之上、只开放声明能力的受限服务端 WASM 运行时。 |
 
 ## 同级仓库
 
 每个 crate 自成一体，仓根没有 `Cargo.toml`。path 依赖指向同级检出，请在本仓旁边检出：
 
-- [flare-im-plugin-sdk](https://github.com/flare-im/flare-im-plugin-sdk)，提供 `flare-im-plugin-protocol`
+- [flare-im-plugin-sdk](https://github.com/flare-im/flare-im-plugin-sdk)，提供 `flare-im-plugin-sdk-protocol`
 - [flare-im-core-protocol-grpc](https://github.com/flare-im/flare-im-core-protocol-grpc)
 - [flare-im-server-runtime](https://github.com/flare-im/flare-im-server-runtime)
 
@@ -32,7 +32,7 @@ Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-
 cargo test --workspace
 ```
 
-PostgreSQL 测试默认忽略。和 CI 一样，用 `-- --include-ignored --test-threads=1` 运行，并让 `FLARE_PLUGIN_TEST_DATABASE_URL` 指向自己拥有、名为 `flare_plugin_test_*` 且注释为 `flare-plugin-owned/v1` 的数据库。手动验证 registry 打包（`verify_registry`）时，需要 crates.io 上存在对应版本的 `flare-im-plugin-protocol`。
+PostgreSQL 测试默认忽略。和 CI 一样，用 `-- --include-ignored --test-threads=1` 运行，并让 `FLARE_PLUGIN_TEST_DATABASE_URL` 指向自己拥有、名为 `flare_plugin_test_*` 且注释为 `flare-plugin-owned/v1` 的数据库。手动验证 registry 打包（`verify_registry`）时，需要 crates.io 上存在对应版本的 `flare-im-plugin-sdk-protocol`。
 
 ## 许可
 

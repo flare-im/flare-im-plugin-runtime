@@ -1,9 +1,9 @@
 //! The same PluginRuntime control API and invocation tickets as gRPC plugins.
 use crate::*;
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::{
     GenericRequest, GenericResponse, extension_plugin_service_server::ExtensionPluginService,
 };
-use flare_im_plugin_host::{PluginRuntimeHost, resource::HostResourceClient};
+use flare_im_plugin_runtime::{PluginRuntimeHost, resource::HostResourceClient};
 use tonic::{Request, Response, Status};
 
 #[derive(Clone)]
@@ -42,7 +42,7 @@ impl ExtensionPluginService for WasmPluginService {
         &self,
         request: Request<GenericRequest>,
     ) -> Result<Response<GenericResponse>, Status> {
-        let user = flare_im_plugin_host::verify_user_call(&request, &self.host).await?;
+        let user = flare_im_plugin_runtime::verify_user_call(&request, &self.host).await?;
         let permit = self
             .slots
             .clone()

@@ -5,7 +5,7 @@
 //! deployment's runtime credential (no call in flight: a deadline passing, a
 //! console change) any conversation of the app.
 use super::*;
-use flare_im_plugin_protocol::resource::{RealtimeDelivery, RealtimeDeliveryView};
+use flare_im_plugin_sdk_protocol::resource::{RealtimeDelivery, RealtimeDeliveryView};
 
 impl HostResourceClient {
     /// Deliver `delivery` under the delegation of a verified user call whose
@@ -81,10 +81,10 @@ fn checked(
 mod tests {
     use super::*;
     use crate::runtime::PluginRuntimeHost;
-    use flare_grpc_proto::capability::plugin_host_bridge_service_server::{
+    use flare_im_core_protocol_grpc::capability::plugin_host_bridge_service_server::{
         PluginHostBridgeService, PluginHostBridgeServiceServer,
     };
-    use flare_im_plugin_protocol::invocation::{PluginRuntimeSigner, PluginRuntimeVerifier};
+    use flare_im_plugin_sdk_protocol::invocation::{PluginRuntimeSigner, PluginRuntimeVerifier};
     use serde_json::json;
     use std::sync::{Arc, Mutex};
 

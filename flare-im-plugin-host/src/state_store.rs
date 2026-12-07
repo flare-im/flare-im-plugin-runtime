@@ -1,6 +1,6 @@
 //! Deployment-owned persistence, shared by every replica. Reads are authoritative
 //! (no positive authorization cache); storage failure denies new admissions.
-use flare_grpc_proto::capability::PluginAppState;
+use flare_im_core_protocol_grpc::capability::PluginAppState;
 use sqlx::{PgPool, Row, postgres::PgPoolOptions};
 use tonic::Status;
 

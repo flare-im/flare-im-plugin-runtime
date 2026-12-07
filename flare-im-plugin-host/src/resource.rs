@@ -8,11 +8,11 @@
 //!   accepts it only for an entity bound to a message of this plugin in that
 //!   app, while the grant is enabled.
 use crate::{PluginRuntimeHost, RuntimeWrite, VerifiedPluginUser};
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::{
     GenericRequest, GenericResponse,
     plugin_host_bridge_service_client::PluginHostBridgeServiceClient,
 };
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     invocation::{PLUGIN_CALL_HEADER, PLUGIN_RUNTIME_HEADER},
     resource::{
         EntityStatePublishView, MAX_RESOURCE_BYTES, MAX_RESOURCE_REQUEST_BYTES, ResourceRequest,
@@ -32,7 +32,7 @@ const BRIDGE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(2);
 pub struct HostResourceClient(PluginHostBridgeServiceClient<Channel>);
 impl HostResourceClient {
     pub async fn connect(authority: &str) -> Result<Self, Status> {
-        if !flare_im_plugin_protocol::runtime::valid_grpc_authority(authority) {
+        if !flare_im_plugin_sdk_protocol::runtime::valid_grpc_authority(authority) {
             return Err(Status::invalid_argument("invalid host bridge authority"));
         }
         let client = tokio::time::timeout(
@@ -46,7 +46,7 @@ impl HostResourceClient {
             client
                 .max_decoding_message_size(MAX_RESOURCE_BYTES + 1024)
                 .max_encoding_message_size(
-                    flare_im_plugin_protocol::service::MAX_SERVICE_REQUEST_BYTES + 1024,
+                    flare_im_plugin_sdk_protocol::service::MAX_SERVICE_REQUEST_BYTES + 1024,
                 ),
         ))
     }

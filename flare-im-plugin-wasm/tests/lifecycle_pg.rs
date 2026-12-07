@@ -1,19 +1,19 @@
 //! Real signed gRPC + WASM + shared PG, exclusively in the owned fixture.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::{
     GenericRequest, PluginAppState, extension_plugin_service_client::ExtensionPluginServiceClient,
     extension_plugin_service_server::ExtensionPluginServiceServer,
     plugin_runtime_service_client::PluginRuntimeServiceClient,
     plugin_runtime_service_server::PluginRuntimeServiceServer,
 };
-use flare_im_plugin_host::{PluginRuntimeHost, state_store::PostgresAppStateStore};
-use flare_im_plugin_protocol::{
+use flare_im_plugin_runtime::{PluginRuntimeHost, state_store::PostgresAppStateStore};
+use flare_im_plugin_runtime_wasm::{ABI_VERSION, WasmSandbox, service::WasmPluginService};
+use flare_im_plugin_sdk_protocol::{
     invocation::{PLUGIN_CALL_HEADER, PluginCallClaims, PluginCallSigner, PluginCallVerifier},
     runtime::{PluginDeployment, configuration_digest, digest_bytes},
     signature::PublisherTrustStore,
 };
-use flare_im_plugin_wasm::{ABI_VERSION, WasmSandbox, service::WasmPluginService};
 use serde_json::{Value, json};
 use std::{
     sync::Arc,
@@ -28,7 +28,7 @@ fn now() -> i64 {
         .as_millis() as i64
 }
 struct Fixture {
-    manifest: flare_im_plugin_protocol::signature::VerifiedManifest,
+    manifest: flare_im_plugin_sdk_protocol::signature::VerifiedManifest,
     sandbox: Arc<WasmSandbox>,
     calls: PluginCallSigner,
 }
@@ -117,7 +117,7 @@ impl Fixture {
         }
     }
     fn control(&self, state: PluginAppState) -> Request<PluginAppState> {
-        flare_im_plugin_host::app_state_request(&self.calls, state).unwrap()
+        flare_im_plugin_runtime::app_state_request(&self.calls, state).unwrap()
     }
     fn call(&self, app: &str, revision: u64) -> Request<GenericRequest> {
         let state = self.state(app, revision, true);

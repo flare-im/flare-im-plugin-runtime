@@ -4,7 +4,7 @@
 
 ## 发布与运行
 
-Manifest 使用公共 `flare-im-plugin-protocol` 的 `runtime.kind=wasm`：
+Manifest 使用公共 `flare-im-plugin-sdk-protocol` 的 `runtime.kind=wasm`：
 
 ```json
 {
@@ -20,7 +20,7 @@ Manifest 使用公共 `flare-im-plugin-protocol` 的 `runtime.kind=wasm`：
 
 先按 `../flare-im-plugin-host/initial/runtime.sql` 与 `grants.sql` 显式创建运行 schema/角色；宿主不执行 DDL。
 
-运行器读配置树：产品 `wasm`，前缀 `FLARE_PLUGIN_WASM`。`product` 段是部署身份，与 gRPC 宿主相同（见 `flare-im-plugin-host` 的 `HostSettings`）。另外提供：
+运行器读配置树：产品 `wasm`，前缀 `FLARE_PLUGIN_WASM`。`product` 段是部署身份，与 gRPC 宿主相同（见 `flare-im-plugin-runtime` 的 `HostSettings`）。另外提供：
 
 | 配置项（覆盖变量） | 用途 |
 |---|---|

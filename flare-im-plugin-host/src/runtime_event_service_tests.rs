@@ -30,13 +30,14 @@ impl ServiceDirectory for Directory {
 }
 struct Target(PluginCallVerifier);
 #[tonic::async_trait]
-impl flare_grpc_proto::capability::extension_plugin_service_server::ExtensionPluginService
+impl
+    flare_im_core_protocol_grpc::capability::extension_plugin_service_server::ExtensionPluginService
     for Target
 {
     async fn call(
         &self,
         request: Request<GenericRequest>,
-    ) -> Result<Response<flare_grpc_proto::capability::GenericResponse>, Status> {
+    ) -> Result<Response<flare_im_core_protocol_grpc::capability::GenericResponse>, Status> {
         let token = request
             .metadata()
             .get(SERVICE_HEADER)
@@ -50,7 +51,7 @@ impl flare_grpc_proto::capability::extension_plugin_service_server::ExtensionPlu
             serde_json::from_slice(&request.get_ref().payload.as_ref().unwrap().value).unwrap();
         claims.matches_input(&input).unwrap();
         Ok(Response::new(
-            flare_grpc_proto::capability::GenericResponse {
+            flare_im_core_protocol_grpc::capability::GenericResponse {
                 ok: true,
                 request_id: request.get_ref().request_id.clone(),
                 payload: Some(prost_types::Any {
@@ -74,7 +75,7 @@ async fn event_origin_delegates_only_signed_actor_conversation_and_current_appro
     let server = tokio::spawn(
         tonic::transport::Server::builder()
             .add_service(
-                flare_grpc_proto::capability::extension_plugin_service_server::ExtensionPluginServiceServer::new(
+                flare_im_core_protocol_grpc::capability::extension_plugin_service_server::ExtensionPluginServiceServer::new(
                     Target(verifier.clone()),
                 ),
             )

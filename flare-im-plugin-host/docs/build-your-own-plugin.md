@@ -1,6 +1,6 @@
 # 开发插件
 
-插件服务端必须按 [development standard](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md) 组织：领域、用例（命令与查询分开）、基础设施、接口四层；公共骨架用 `flare-im-plugin-kit`。
+插件服务端必须按 [development standard](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md) 组织：领域、用例（命令与查询分开）、基础设施、接口四层；公共骨架用 `flare-im-plugin-sdk`。
 
 1. 运行 `flare-plugin new plugin acme.poll` 生成插件目录，再改 `manifest.json`：稳定 ID、版本、capability/operation、最小权限与数据范围、依赖、事件、功能、UI 和卸载数据策略。安装方法见 [DevKit README](https://github.com/flare-im/flare-im-plugin-sdk/blob/main/README.zh-CN.md)。
 2. 运行 `flare-plugin check <dir>`。它用 `PluginManifest::from_json` 校验语义（权限引用、重复 operation、API 兼容与依赖范围），输出警告和推导出的插件类型。
@@ -66,7 +66,7 @@ Hook 不是插件，不走打包和发布。运行 `flare-plugin new hook spam-f
 
 在目标 operation 的 `hostCapabilities` 中声明 `im.conversation.read`，并在该 operation 的权限 `dataScopes` 中声明相同范围。平台审批精确版本与权限后，Core 仍按原用户、会话成员、应用功能开关和当前授权投影逐次校验。权限扩展发布新版本并重新申请；发布模板不是已验证制品。
 
-业务处理器先调用 `flare_im_plugin_host::verify_user_call(&request, &host).await?`，保留返回的 `VerifiedPluginUser`（含准入 guard 和配置快照），再将它传给 `resource::HostResourceClient::read`。请求类型使用 `flare_im_plugin_protocol::resource::ResourceRequest::ConversationRead {}`；响应可反序列化为 `ConversationView`。另外两个只读能力是分页参与人和当前群成员。API 不接受插件指定 app、actor、conversation、group、URL 或 SQL；群 ID 由 Core 从已授权会话导出。
+业务处理器先调用 `flare_im_plugin_runtime::verify_user_call(&request, &host).await?`，保留返回的 `VerifiedPluginUser`（含准入 guard 和配置快照），再将它传给 `resource::HostResourceClient::read`。请求类型使用 `flare_im_plugin_sdk_protocol::resource::ResourceRequest::ConversationRead {}`；响应可反序列化为 `ConversationView`。另外两个只读能力是分页参与人和当前群成员。API 不接受插件指定 app、actor、conversation、group、URL 或 SQL；群 ID 由 Core 从已授权会话导出。
 
 客户端仅连接运维指定的 `product.bridge_url`（`FLARE_PLUGIN_<ID>__PRODUCT__BRIDGE_URL`），不从应用配置选择上游。它转交独立调用票据，不获取用户 bearer 或 Cell 签名密钥。Core 对同一原始调用提供跨实例最多 8 次回调预算，并在返回资源前再次检查授权。请求失败应返回受控错误；不要用缓存授权或自报身份绕过拒绝。
 
@@ -78,7 +78,7 @@ Hook 不是插件，不走打包和发布。运行 `flare-plugin new hook spam-f
 
 管理面在 manifest 顶层 `admin` 段声明：`admin.permissions`（员工权限，授予码 `plugin:<pluginId>:<permission>`）、`admin.operations`（即 `PluginManifest::admin_operations()`，每条声明 `mode`、所需权限，写操作按需 `requiresReason` 与 `auditTarget`）、`admin.pages` 与 `admin.navigation`。员工在控制台操作时，Core `dispatch_admin` 核对员工持有该操作声明的码、`requiresReason` 的操作带了原因，再签发员工票据，仍经 `ExtensionPluginService.Call` 的 `x-flare-plugin-call` 送达，不带会话和 user_id。
 
-业务处理器按 operation 选择校验：管理操作用 `flare_im_plugin_host::verify_staff_call(&request, &host).await?`，其余用 `verify_user_call`。`verify_staff_call` 的部署、版本、Manifest 摘要、request id、grant 修订号、配置摘要与启用校验和用户票据相同，并要求操作属于 `admin_operations()`、权限码等于该操作声明的码、声明 `requiresReason` 的操作带着原因。用户票据调用管理操作、员工票据调用普通操作都会被拒绝。返回的 `VerifiedPluginStaff` 只按应用授权，实体 ID 由输入给出，插件仍须核对应用归属；`reason` 是员工填写的原因，供插件写自己的业务审计。
+业务处理器按 operation 选择校验：管理操作用 `flare_im_plugin_runtime::verify_staff_call(&request, &host).await?`，其余用 `verify_user_call`。`verify_staff_call` 的部署、版本、Manifest 摘要、request id、grant 修订号、配置摘要与启用校验和用户票据相同，并要求操作属于 `admin_operations()`、权限码等于该操作声明的码、声明 `requiresReason` 的操作带着原因。用户票据调用管理操作、员工票据调用普通操作都会被拒绝。返回的 `VerifiedPluginStaff` 只按应用授权，实体 ID 由输入给出，插件仍须核对应用归属；`reason` 是员工填写的原因，供插件写自己的业务审计。
 
 ## 主动发布实体状态
 

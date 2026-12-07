@@ -9,7 +9,7 @@ use crate::protocol::{
     service::*,
 };
 use crate::{PluginRuntimeHost, VerifiedPluginUser};
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::{
     GenericRequest, extension_plugin_service_client::ExtensionPluginServiceClient,
 };
 use serde_json::Value;

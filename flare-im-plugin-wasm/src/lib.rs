@@ -1,6 +1,6 @@
 //! Server WASM runtime. No WASI, ambient credentials, filesystem or sockets.
 pub mod service;
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     manifest::PluginRuntime,
     resource::{MAX_RESOURCE_BYTES, MAX_RESOURCE_CALLS, ResourceRequest},
     signature::VerifiedManifest,
@@ -57,7 +57,7 @@ pub struct WasmSandbox {
     module: Module,
     pages: u32,
     fuel: u64,
-    operations: BTreeMap<String, BTreeSet<flare_im_plugin_protocol::resource::HostCapability>>,
+    operations: BTreeMap<String, BTreeSet<flare_im_plugin_sdk_protocol::resource::HostCapability>>,
     manifest_digest: String,
     schemas: BTreeMap<String, (jsonschema::Validator, jsonschema::Validator)>,
     configuration_schema: jsonschema::Validator,
@@ -68,7 +68,7 @@ struct CallState {
     calls: usize,
     deadline: Instant,
     cancelled: Arc<AtomicBool>,
-    allowed: BTreeSet<flare_im_plugin_protocol::resource::HostCapability>,
+    allowed: BTreeSet<flare_im_plugin_sdk_protocol::resource::HostCapability>,
 }
 fn trapped(_: impl std::fmt::Display) -> SandboxError {
     SandboxError::Execution
@@ -142,11 +142,9 @@ impl WasmSandbox {
         }
         if bytes.len() > MAX_MODULE_BYTES
             || !bytes.starts_with(b"\0asm")
-            || manifest
-                .manifest()
-                .artifact
-                .as_ref()
-                .is_none_or(|a| a.digest != flare_im_plugin_protocol::runtime::digest_bytes(bytes))
+            || manifest.manifest().artifact.as_ref().is_none_or(|a| {
+                a.digest != flare_im_plugin_sdk_protocol::runtime::digest_bytes(bytes)
+            })
         {
             return Err(SandboxError::Artifact);
         }
@@ -271,7 +269,7 @@ impl WasmSandbox {
         callback: Option<Arc<ResourceCallback>>,
         cancelled: Arc<AtomicBool>,
         deadline: Instant,
-        allowed: BTreeSet<flare_im_plugin_protocol::resource::HostCapability>,
+        allowed: BTreeSet<flare_im_plugin_sdk_protocol::resource::HostCapability>,
     ) -> Result<(Store<CallState>, wasmi::Instance, Memory), SandboxError> {
         let limits = StoreLimitsBuilder::new()
             .memory_size(self.pages as usize * 65536)
@@ -387,7 +385,7 @@ impl WasmSandbox {
     }
 
     pub fn validate_configuration(&self, configuration: &Value) -> Result<(), SandboxError> {
-        flare_im_plugin_protocol::runtime::configuration_digest(configuration)
+        flare_im_plugin_sdk_protocol::runtime::configuration_digest(configuration)
             .map_err(|_| SandboxError::Payload)?;
         if !self.configuration_schema.is_valid(configuration) {
             return Err(SandboxError::Payload);

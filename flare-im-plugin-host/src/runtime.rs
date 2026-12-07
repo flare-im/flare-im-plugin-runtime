@@ -4,11 +4,11 @@
 use crate::{
     VerifiedPluginStaff, VerifiedPluginSystem, VerifiedPluginUser, settings::HostSettings,
 };
-use flare_grpc_proto::capability::{
+use flare_im_core_protocol_grpc::capability::{
     GenericRequest, PluginAppState, PluginAppStateAck, PluginRuntimeInspectRequest,
     PluginRuntimeInspectResponse, plugin_runtime_service_server::PluginRuntimeService,
 };
-use flare_im_plugin_protocol::{
+use flare_im_plugin_sdk_protocol::{
     invocation::{
         MAX_RUNTIME_CALL_TTL_MS, PLUGIN_CALL_HEADER, PLUGIN_RUNTIME_HEADER, PluginAppStateClaims,
         PluginCallSigner, PluginCallVerifier, PluginRuntimeClaims, PluginRuntimeSigner,
@@ -86,7 +86,7 @@ struct Inner {
     /// Operations only a staff ticket may invoke.
     admin_operations: BTreeSet<String>,
     /// The staff permission code each admin operation needs
-    /// ([`PluginManifest::admin_permission_for`](flare_im_plugin_protocol::PluginManifest::admin_permission_for)).
+    /// ([`PluginManifest::admin_permission_for`](flare_im_plugin_sdk_protocol::PluginManifest::admin_permission_for)).
     admin_permissions: BTreeMap<String, String>,
     tenant_operations: BTreeSet<String>,
     /// Admin operations declaring `requiresReason`: their staff ticket must
@@ -221,7 +221,7 @@ impl PluginRuntimeHost {
     ) -> Result<(Self, T), Box<dyn std::error::Error>> {
         use base64::{Engine, engine::general_purpose::STANDARD};
         let path = &settings.manifest_path;
-        let limit = flare_im_plugin_protocol::manifest::MAX_MANIFEST_BYTES as u64;
+        let limit = flare_im_plugin_sdk_protocol::manifest::MAX_MANIFEST_BYTES as u64;
         if std::fs::metadata(path)?.len() > limit {
             return Err("manifest exceeds limit".into());
         }
@@ -230,7 +230,7 @@ impl PluginRuntimeHost {
         std::fs::File::open(path)?
             .take(limit + 1)
             .read_to_end(&mut raw)?;
-        let mut trust = flare_im_plugin_protocol::signature::PublisherTrustStore::default();
+        let mut trust = flare_im_plugin_sdk_protocol::signature::PublisherTrustStore::default();
         let publisher = &settings.publisher;
         let public: [u8; 32] = STANDARD
             .decode(publisher.public_key.expose().trim())?
@@ -309,7 +309,7 @@ impl PluginRuntimeHost {
                 a.operations
                     .iter()
                     .filter(|op| {
-                        op.scope == flare_im_plugin_protocol::admin::AdminOperationScope::Tenant
+                        op.scope == flare_im_plugin_sdk_protocol::admin::AdminOperationScope::Tenant
                     })
                     .map(|op| op.id.clone())
                     .collect()
@@ -380,7 +380,7 @@ impl PluginRuntimeHost {
     pub fn signs_runtime_writes(&self) -> bool {
         self.0.runtime_signer.is_some()
     }
-    pub fn manifest(&self) -> &flare_im_plugin_protocol::PluginManifest {
+    pub fn manifest(&self) -> &flare_im_plugin_sdk_protocol::PluginManifest {
         self.0.manifest.manifest()
     }
     pub fn deployment_id(&self) -> &str {
@@ -438,7 +438,7 @@ impl PluginRuntimeHost {
         let body = serde_json::to_vec(request)
             .map_err(|_| Status::invalid_argument("invalid host write request"))?;
         let limit = if matches!(request, ResourceWriteRequest::ServiceDispatch(_)) {
-            flare_im_plugin_protocol::service::MAX_SERVICE_REQUEST_BYTES
+            flare_im_plugin_sdk_protocol::service::MAX_SERVICE_REQUEST_BYTES
         } else {
             MAX_RESOURCE_REQUEST_BYTES
         };
@@ -452,7 +452,7 @@ impl PluginRuntimeHost {
             .states
             .get(&d.deployment_id, app_id, grant_id)
             .await?
-            .filter(|s| (s.enabled || matches!(request,ResourceWriteRequest::ServiceDispatch(r) if r.mode==flare_im_plugin_protocol::service::ServiceMode::Recovery)) && s.valid_until_ms > now)
+            .filter(|s| (s.enabled || matches!(request,ResourceWriteRequest::ServiceDispatch(r) if r.mode==flare_im_plugin_sdk_protocol::service::ServiceMode::Recovery)) && s.valid_until_ms > now)
             .ok_or_else(denied)?;
         let claims = PluginRuntimeClaims {
             app_id: app_id.into(),
@@ -764,7 +764,7 @@ impl PluginRuntimeHost {
         &self,
         request: &Request<GenericRequest>,
     ) -> Result<crate::service::VerifiedPluginService, Status> {
-        use flare_im_plugin_protocol::service::*;
+        use flare_im_plugin_sdk_protocol::service::*;
         let work = self.admit_work()?;
         if request.metadata().contains_key(PLUGIN_CALL_HEADER)
             || request.metadata().contains_key(PLUGIN_RUNTIME_HEADER)

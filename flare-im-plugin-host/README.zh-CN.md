@@ -1,4 +1,4 @@
-# flare-im-plugin-host
+# flare-im-plugin-runtime
 
 [English](README.md) · 中文
 
@@ -11,7 +11,7 @@
 ## 安装
 
 ```toml
-flare-im-plugin-host = "0.1.1"
+flare-im-plugin-runtime = "1.0.0"
 ```
 
 ## 票据
@@ -20,7 +20,7 @@ flare-im-plugin-host = "0.1.1"
 
 ## 插件服务端结构
 
-业务插件服务端按 [development standard](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md) 组织：领域、用例（命令与查询的 handler 分开）、基础设施、接口四层，公共骨架用 `flare-im-plugin-kit`。
+业务插件服务端按 [development standard](https://github.com/flare-im/flare-workspace/blob/main/docs/standards/layout.md) 组织：领域、用例（命令与查询的 handler 分开）、基础设施、接口四层，公共骨架用 `flare-im-plugin-sdk`。
 
 ## 员工调用与主动写入
 
