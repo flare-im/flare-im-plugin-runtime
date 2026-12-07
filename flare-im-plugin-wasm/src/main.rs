@@ -13,7 +13,7 @@ use flare_im_server_runtime::config::{
 };
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
-/// The generic WASM runner (`docs/design/server-config-loading.md` §10): `product` is the
+/// The generic WASM runner (`flare-im-engineering/designs/server-configuration.md`): `product` is the
 /// deployment identity, `services.wasm` where the artifacts are and where to listen.
 const PRODUCT: Product = Product {
     name: "wasm",

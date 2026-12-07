@@ -6,7 +6,7 @@ The example serves `PluginRuntime` and `ExtensionPlugin` on one listener. It acc
 cargo run --manifest-path flare-im-plugin-host/Cargo.toml --example echo_plugin
 ```
 
-Provision a publisher-signed Manifest with `example.echo.say` and `example.echo.upper`, gRPC runtime and artifact digest. Configuration is an empty object. Register the same signed release and shared deployment through the existing platform API; apply, approve, configure and enable per app. See the workspace [runtime operations guide](../../../docs/design/plugin-runtime-operations.md).
+Provision a publisher-signed Manifest with `example.echo.say` and `example.echo.upper`, gRPC runtime and artifact digest. Configuration is an empty object. Register the same signed release and shared deployment through the existing platform API; apply, approve, configure and enable per app. See the [plugin platform design](../../../flare-im-engineering/designs/plugin-platform.md).
 
 The example reads its configuration tree, product `echo` with prefix `FLARE_PLUGIN_ECHO`. Use files under `FLARE_PLUGIN_ECHO_CONFIG` or `FLARE_PLUGIN_ECHO__<PATH>` override variables. `--check-config` lists what is missing, and `--print-config` shows where each value came from. Secrets stay in their own variables and are read by reference; the documented names below are the default references.
 

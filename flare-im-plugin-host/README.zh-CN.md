@@ -6,7 +6,7 @@
 
 ## 共享运行时
 
-`PluginRuntimeHost` 与业务插件共用 gRPC listener，验证 Core 的应用状态票据和应用配置，以修订号隔离启停和配置。平台登记共享部署后，按应用申请、审批、配置和启用；此路径无需持有 Cell 私钥，也不依赖 endpoint 自注册。`verify_user_call(...).await` 返回准入时的身份与配置快照。生产宿主使用共享 PostgreSQL 强读授权、持久修订墓碑，支持副本和重启；不回退进程内授权缓存。SIGINT/SIGTERM 停止新准入并排空，provider/后台工作通过 `admit_work` 计入排空，但仍须独立授权。显式 schema/SQL 角色、运行方式与租约限制见 [Echo 示例](docs/echo-plugin.md) 和工作区 [运行时规范](../../docs/design/plugin-runtime-operations.md)。
+`PluginRuntimeHost` 与业务插件共用 gRPC listener，验证 Core 的应用状态票据和应用配置，以修订号隔离启停和配置。平台登记共享部署后，按应用申请、审批、配置和启用；此路径无需持有 Cell 私钥，也不依赖 endpoint 自注册。`verify_user_call(...).await` 返回准入时的身份与配置快照。生产宿主使用共享 PostgreSQL 强读授权、持久修订墓碑，支持副本和重启；不回退进程内授权缓存。SIGINT/SIGTERM 停止新准入并排空，provider/后台工作通过 `admit_work` 计入排空，但仍须独立授权。显式 schema/SQL 角色、运行方式与租约限制见 [Echo 示例](docs/echo-plugin.md) 和知识库 [插件平台](../../flare-im-engineering/designs/plugin-platform.md)。
 
 ## 安装
 

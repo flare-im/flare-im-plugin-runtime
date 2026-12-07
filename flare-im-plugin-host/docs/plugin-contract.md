@@ -14,7 +14,7 @@ gRPC 插件实现 `flare.capability.v1.ExtensionPluginService/Call`。`GenericRe
 
 ## 共享部署与路由
 
-实际业务目标只能来自经平台 worker 认证、带单调版本及租约的 Core 本地授权投影。`PluginRuntime` Inspect/ApplyApp 与业务 gRPC 共用 listener，平台地址登记必须匹配不可变签名版本与制品摘要。应用配置确认和运行授权投递分离，禁用/撤权投递无需先访问宿主。当前单实例宿主、十分钟租约和后续生命周期边界见工作区 `docs/design/plugin-runtime-operations.md`。
+实际业务目标只能来自经平台 worker 认证、带单调版本及租约的 Core 本地授权投影。`PluginRuntime` Inspect/ApplyApp 与业务 gRPC 共用 listener，平台地址登记必须匹配不可变签名版本与制品摘要。应用配置确认和运行授权投递分离，禁用/撤权投递无需先访问宿主。当前单实例宿主、十分钟租约和后续生命周期边界见知识库 `flare-im-engineering` 的 `designs/plugin-platform.md`。
 
 ## 诊断注册
 

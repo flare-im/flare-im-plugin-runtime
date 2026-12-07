@@ -41,7 +41,7 @@ flare-plugin dev ./acme.poll --app 201 --url http://127.0.0.1:50051 \
 - `FLARE_PLUGIN_CALL_PUBLIC_KEYS`：密钥，名字不变，用开发栈的公钥。
 - 宿主启动时仍然校验 Manifest 签名。用自己的开发密钥签，签名写进 `FLARE_PLUGIN_MANIFEST_SIGNATURE`，公钥写进 `FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY`。发布者身份写进 `product.publisher.id` 和 `product.publisher.key_id`。
 
-`<binary> --check-config` 会列出缺的项和每项的来源。完整规则见工作区 `docs/design/server-config-loading.md` §10。
+`<binary> --check-config` 会列出缺的项和每项的来源。完整规则见`flare-im-engineering/designs/server-configuration.md`。
 
 Manifest 必须带 `artifact`，占位内容也行。宿主只在启动时读一次 Manifest，改完要带新签名重启进程，否则摘要对不上，调用报投影过期。改同一版本号的 Manifest 时，别的应用如果在用这个版本的旧内容，登记会被拒绝，换一个版本号。
 

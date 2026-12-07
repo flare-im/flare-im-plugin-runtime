@@ -1,5 +1,5 @@
 //! What the operator provisions for one plugin deployment: the `product` section of every
-//! plugin's configuration tree (`docs/design/server-config-loading.md` §10). Required keys keep
+//! plugin's configuration tree (`flare-im-engineering/designs/server-configuration.md`). Required keys keep
 //! their documented variables as default references; the rest are `FLARE_PLUGIN_<ID>__PRODUCT__*`.
 use flare_im_server_runtime::config::{Secret, Validate};
 use serde::Deserialize;
