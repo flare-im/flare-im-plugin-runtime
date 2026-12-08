@@ -70,16 +70,25 @@ fn plain_name(value: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 
+/// Core's pool rule: a lowercase letter or digit first, then lowercase letters, digits and `-`.
+fn pool_name(value: &str) -> bool {
+    plain_name(value) && !value.starts_with('-') && !value.contains('_')
+}
+
 impl ServiceSection for PluginRunnerConfig {
     const KEY: &'static str = "plugin_runner";
 }
 
 impl Validate for PluginRunnerConfig {
     fn validate(&self, _: &ValidateContext<'_>, out: &mut Problems) {
-        for (path, value) in [("pool", &self.pool), ("name", &self.name)] {
-            if !plain_name(value) {
-                out.push(path, "lowercase letters, digits, `-` and `_`, at most 64");
-            }
+        if !pool_name(&self.pool) {
+            out.push(
+                "pool",
+                "a lowercase letter or digit, then lowercase letters, digits and `-`, at most 64",
+            );
+        }
+        if !plain_name(&self.name) {
+            out.push("name", "lowercase letters, digits, `-` and `_`, at most 64");
         }
         if self.port_range[0] == 0 || self.port_range[0] > self.port_range[1] {
             out.push("port_range", "[first, last] with 0 < first <= last");
@@ -119,6 +128,19 @@ impl PluginRunnerConfig {
             bridge_url: self.bridge_url.clone(),
             call_public_keys: self.call_public_keys.clone(),
             retry_after: Duration::from_secs(self.retry_seconds),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn pools_follow_cores_rule() {
+        for pool in ["main", "0", "edge-1"] {
+            assert!(super::pool_name(pool), "{pool}");
+        }
+        for pool in ["", "-main", "main_pool", "Main", &"a".repeat(65)] {
+            assert!(!super::pool_name(pool), "{pool}");
         }
     }
 }
