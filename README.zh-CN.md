@@ -13,10 +13,11 @@ Flare IM 插件的运行时部分：插件进程与 Core 共同链接的 Apache-
 |---|---|
 | `flare-im-plugin-host/` | `flare-im-plugin-runtime` crate：服务 Core 下发的应用状态，校验 Core 签发的票据，访问宿主能力。`docs/` 是插件指南与契约，`examples/` 是 Echo 示例，`initial/` 是运行 schema 与授权。 |
 | `flare-im-plugin-wasm/` | `flare-im-plugin-runtime-wasm` crate：建在宿主库之上、只开放声明能力的受限服务端 WASM 运行时。 |
+| `flare-plugin-runner/` | `flare-plugin-runner` 服务：在加固的 rootless Podman 容器里运行 Core 放到本池的插件部署，每个插件一个独立数据库，各阶段回报 Core。 |
 
 ## 同级仓库
 
-每个 crate 自成一体，仓根没有 `Cargo.toml`。path 依赖指向同级检出，请在本仓旁边检出：
+path 依赖指向同级检出，请在本仓旁边检出：
 
 - [flare-im-plugin-sdk](https://github.com/flare-im/flare-im-plugin-sdk)，提供 `flare-im-plugin-sdk-protocol`
 - [flare-im-core-protocol-grpc](https://github.com/flare-im/flare-im-core-protocol-grpc)

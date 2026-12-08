@@ -23,7 +23,7 @@ The example reads its configuration tree, product `echo` with prefix `FLARE_PLUG
 | `product.call_public_keys` (secret, default `env:FLARE_PLUGIN_CALL_PUBLIC_KEYS`) | JSON array of `{key_id, public_key_base64}`; Core's invocation keys, which also verify the system ticket of `PluginRuntimeService.ApplyApp` |
 | `product.state_database_url` (secret, default `env:FLARE_PLUGIN_RUNTIME_DATABASE_URL`) | PostgreSQL state store shared by replicas of this deployment; distinct least-privilege role |
 | `product.runtime_credential.key_id` (`FLARE_PLUGIN_ECHO__PRODUCT__RUNTIME_CREDENTIAL__KEY_ID`) | Optional, with the next one: key id of this deployment's runtime credential key |
-| `product.runtime_credential.signing_key` (secret reference, e.g. `env:FLARE_PLUGIN_RUNTIME_SIGNING_KEY`) | Base64 raw 32-byte Ed25519 seed for host writes with no call in flight; Core registers the public key for this deployment only in `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS` |
+| `product.runtime_credential.signing_key` (secret reference, e.g. `file:/etc/flare/runtime_signing_key`) | Base64 raw 32-byte Ed25519 seed for host writes with no call in flight; the plugin runner makes a fresh one per start and reports its public key to Core, which accepts it for this deployment only |
 
 Provision `initial/runtime.sql` explicitly with a schema owner, then apply `initial/grants.sql` with psql `-v runtime_role=<unique-plugin-role>`. The runtime process never performs DDL. Do not share a state-store role/schema with an unrelated plugin. Replicas must use the same authoritative database; asynchronous read replicas are unsuitable for authorization.
 

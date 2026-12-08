@@ -1,0 +1,24 @@
+use std::net::IpAddr;
+use std::ops::RangeInclusive;
+use std::time::Duration;
+
+pub mod handlers;
+mod plugin_files;
+
+/// How this runner places what it runs.
+#[derive(Debug, Clone)]
+pub struct RunnerSettings {
+    /// The base image every plugin runs in, pinned by digest.
+    pub image: String,
+    /// Where plugin ports are published on this host.
+    pub bind_host: IpAddr,
+    /// The host Core dials, in front of `bind_host`.
+    pub advertise_host: String,
+    pub ports: RangeInclusive<u16>,
+    /// Core's resource bridge, as plugins reach it.
+    pub bridge_url: Option<String>,
+    /// The public keys of the call tickets Core signs (JSON), given to every plugin.
+    pub call_public_keys: String,
+    /// How long a failed deployment waits before the next attempt.
+    pub retry_after: Duration,
+}

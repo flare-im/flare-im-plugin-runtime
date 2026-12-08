@@ -85,7 +85,7 @@ Hook 不是插件，不走打包和发布。运行 `flare-plugin new hook spam-f
 用户调用的结果可以带 `data.sharedState`，由 Core 发布给会话全体成员。没有调用在途的变更（截止自动结束、控制台关闭）用部署自己的运行时凭据写：
 
 1. 在会产生状态变更的 operation 上声明 `hostCapabilities: ["im.plugin.entity_state.publish"]`，并在它的某个权限 `dataScopes` 中声明同名范围。Core 只发布声明了写能力的操作的结果，运行时凭据也要求至少一个已审批的操作声明它。
-2. 运维为每个部署生成独立的 Ed25519 密钥：私钥种子（32 字节，标准 base64）放在密钥变量里并以 `product.runtime_credential.signing_key = "env:FLARE_PLUGIN_RUNTIME_SIGNING_KEY"` 引用，密钥 id 写进 `product.runtime_credential.key_id`；公钥登记到 Core capability 的 `FLARE_PLUGIN_RUNTIME_PUBLIC_KEYS`（`[{"key_id","deployment_id","public_key_base64"}]`，每把只验证登记的部署）。不写 `runtime_credential` 时插件不能主动发布。
+2. 插件运行器（`flare-plugin-runner`）每次启动部署都生成新的 Ed25519 密钥：私钥种子（32 字节，标准 base64）写进部署的只读配置目录，以 `product.runtime_credential.signing_key = "file:/etc/flare/runtime_signing_key"` 引用，密钥 id 是部署 id；公钥随 `running` 回报交给 Core，Core 只用它验证这个部署。不写 `runtime_credential` 时插件不能主动发布。
 3. 调用 `resource::HostResourceClient::publish_entity_state(&host, app, grant_id, state)`。宿主读取该应用 grant 的当前修订号，确认已启用且未过期，再对请求体原文签发 30 秒的 `x-flare-plugin-runtime` 凭据。返回 `EntityStatePublishView`，`published`、`duplicate`、`stale` 都算成功。
 
 `version` 对每个实体严格递增，Core 只保留最高版本；同一版本从结果和主动发布各送一次是幂等的。

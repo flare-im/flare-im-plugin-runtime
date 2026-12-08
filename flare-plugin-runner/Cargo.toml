@@ -1,0 +1,30 @@
+[package]
+name = "flare-plugin-runner"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94.0"
+license = "Apache-2.0"
+description = "Runs the plugin deployments Core places on its pool in rootless Podman"
+publish = false
+
+[dependencies]
+flare-im-core-protocol-grpc = { version = "1.0.0", path = "../../flare-im-core-protocol-grpc" }
+flare-im-server-runtime = { version = "1.0.0", path = "../../flare-im-server-runtime", features = ["grpc"] }
+flare-im-plugin-sdk-protocol = { version = "1.0.0", path = "../../flare-im-plugin-sdk/flare-im-plugin-protocol" }
+base64 = "0.22"
+ed25519-dalek = "3.0.0"
+getrandom = "0.3"
+prost-types = "0.14"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres"] }
+thiserror = "2"
+tokio = { version = "1.40", features = ["fs", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+toml = "0.9"
+tonic = "0.14"
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
