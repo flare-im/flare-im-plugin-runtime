@@ -59,6 +59,7 @@ jobs:
           }
           # 插件协议 crate 在 DevKit 仓，宿主与 WASM 运行时按 path 依赖它。
           clone https://github.com/flare-im/flare-im-plugin-sdk.git "../flare-im-plugin-sdk"
+          clone https://github.com/flare-im/flare-im-core-protocol.git "../flare-im-core-protocol"
           clone https://github.com/flare-im/flare-im-core-protocol-grpc.git "../flare-im-core-protocol-grpc"
           # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-im-server-runtime。
           clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
@@ -123,6 +124,7 @@ jobs:
           }
           # 插件协议 crate 在 DevKit 仓，宿主与 WASM 运行时按 path 依赖它。
           clone https://github.com/flare-im/flare-im-plugin-sdk.git "../flare-im-plugin-sdk"
+          clone https://github.com/flare-im/flare-im-core-protocol.git "../flare-im-core-protocol"
           clone https://github.com/flare-im/flare-im-core-protocol-grpc.git "../flare-im-core-protocol-grpc"
           # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-im-server-runtime。
           clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
@@ -169,6 +171,7 @@ jobs:
           }
           # 插件协议 crate 在 DevKit 仓，宿主与 WASM 运行时按 path 依赖它。
           clone https://github.com/flare-im/flare-im-plugin-sdk.git "../flare-im-plugin-sdk"
+          clone https://github.com/flare-im/flare-im-core-protocol.git "../flare-im-core-protocol"
           clone https://github.com/flare-im/flare-im-core-protocol-grpc.git "../flare-im-core-protocol-grpc"
           # 注册携带 Service 签名上下文，plugin-host 按 path 依赖 flare-im-server-runtime。
           clone https://github.com/flare-im/flare-im-server-runtime.git "../flare-im-server-runtime"
