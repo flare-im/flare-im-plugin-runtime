@@ -129,7 +129,6 @@ impl WasmSandbox {
             abi_version,
             max_memory_pages,
             max_fuel,
-            ..
         } = &manifest.manifest().runtime
         else {
             return Err(SandboxError::Abi);
@@ -237,26 +236,15 @@ impl WasmSandbox {
         Ok(sandbox)
     }
 
-    pub fn from_directory(
+    /// `path` is the package's `server/plugin` entry as the runner wrote it; [`Self::new`] checks
+    /// it against the signed manifest's digest.
+    pub fn from_file(
         manifest: &VerifiedManifest,
-        directory: &std::path::Path,
+        path: &std::path::Path,
     ) -> Result<Self, SandboxError> {
         use std::io::Read;
-        let PluginRuntime::Wasm { module, .. } = &manifest.manifest().runtime else {
-            return Err(SandboxError::Abi);
-        };
-        let directory = directory
-            .canonicalize()
-            .map_err(|_| SandboxError::Artifact)?;
-        let file = directory
-            .join(module)
-            .canonicalize()
-            .map_err(|_| SandboxError::Artifact)?;
-        if !file.starts_with(&directory) {
-            return Err(SandboxError::Artifact);
-        }
         let mut bytes = Vec::new();
-        std::fs::File::open(file)
+        std::fs::File::open(path)
             .map_err(|_| SandboxError::Artifact)?
             .take(MAX_MODULE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)

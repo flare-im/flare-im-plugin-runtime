@@ -94,7 +94,7 @@ async fn event_origin_delegates_only_signed_actor_conversation_and_current_appro
         "permissions":[{"id":"prepare","description":"Prepare task","dataScopes":[],"riskLevel":"low"}],
         "serviceOperations":[{"operation":"tasks.prepare","mode":"user"}],
         "features":[{"id":"prepare","label":{"en-US":"Prepare"},"gates":{"serviceOperations":["tasks.prepare"]}}],
-        "artifact":{"digest":format!("sha256:{}","a".repeat(64)),"signatureRef":"test"}})).unwrap()).unwrap();
+        "artifact":{"digest":format!("sha256:{}","a".repeat(64))}})).unwrap()).unwrap();
     let source_manifest = host.manifest().clone();
     assert!(
         source_manifest

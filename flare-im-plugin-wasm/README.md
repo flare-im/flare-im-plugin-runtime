@@ -9,14 +9,13 @@ Manifest 使用公共 `flare-im-plugin-sdk-protocol` 的 `runtime.kind=wasm`：
 ```json
 {
   "kind": "wasm",
-  "module": "plugin.wasm",
   "abiVersion": "flare.plugin.json.v1",
   "maxMemoryPages": 64,
   "maxFuel": 1000000
 }
 ```
 
-模块路径必须位于运维提供的 `services.wasm.artifact_dir` 内；读取后复核签名 Manifest 的精确 SHA-256，不信任文件名、目录登记或 Inspect 自报。模块上限 1 MiB。发布者和平台使用分离密钥，第三方进程不持有 Cell 或平台私钥。
+模块是插件包里的 `server/plugin` 条目，运行器把它写成文件，经 `services.wasm.module` 交给本进程；读取后复核签名 Manifest 的精确 SHA-256，不信任文件名、目录登记或 Inspect 自报。模块上限 1 MiB。发布者和平台使用分离密钥，第三方进程不持有 Cell 或平台私钥。
 
 先按 `../flare-im-plugin-host/initial/runtime.sql` 与 `grants.sql` 显式创建运行 schema/角色；宿主不执行 DDL。
 
@@ -24,7 +23,7 @@ Manifest 使用公共 `flare-im-plugin-sdk-protocol` 的 `runtime.kind=wasm`：
 
 | 配置项（覆盖变量） | 用途 |
 |---|---|
-| `services.wasm.artifact_dir`（`FLARE_PLUGIN_WASM__SERVICES__WASM__ARTIFACT_DIR`） | 只读发布产物目录 |
+| `services.wasm.module`（`FLARE_PLUGIN_WASM__SERVICES__WASM__MODULE`） | 只读的模块文件（包里的 `server/plugin`） |
 | `product.bridge_url`（`FLARE_PLUGIN_WASM__PRODUCT__BRIDGE_URL`） | 可选的受信 Core 资源桥固定地址；声明宿主能力的模块需要配置 |
 | `services.wasm.listen`（`FLARE_PLUGIN_WASM__SERVICES__WASM__LISTEN`） | 本进程 gRPC 监听，默认 `127.0.0.1:7903` |
 

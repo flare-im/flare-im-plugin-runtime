@@ -28,7 +28,8 @@ const PRODUCT: Product = Product {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WasmSection {
-    artifact_dir: PathBuf,
+    /// The package's `server/plugin` entry, as the runner wrote it.
+    module: PathBuf,
     listen: Option<SocketAddr>,
 }
 impl ServiceSection for WasmSection {
@@ -46,10 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let (host, sandbox) = PluginRuntimeHost::from_settings_with(&settings, |manifest| {
-        let sandbox = Arc::new(WasmSandbox::from_directory(
-            manifest,
-            &section.artifact_dir,
-        )?);
+        let sandbox = Arc::new(WasmSandbox::from_file(manifest, &section.module)?);
         let validator = sandbox.clone();
         let validate: Arc<ConfigurationValidator> = Arc::new(move |configuration| {
             validator

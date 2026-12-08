@@ -20,7 +20,7 @@ async fn fixture() -> (
       "permissions":[{"id":"observe","description":"Messages","dataScopes":[MESSAGE_EVENTS_SCOPE,MESSAGE_BODY_SCOPE,"plugin.service.dispatch"],"riskLevel":"high"}],
       "eventSubscriptions":[{"eventType":MESSAGE_CREATED,"schemaVersion":1,"operation":"observer.receive","permissionIds":["observe"],"includeBody":true}],
       "features":[{"id":"observe","label":{"en-US":"Observe"},"gates":{"operations":["observer.receive"]}},{"id":"daily","label":{"en-US":"Daily"},"gates":{"operations":["observer.daily"]}}],
-      "artifact":{"digest":format!("sha256:{}","a".repeat(64)),"signatureRef":"test"}})).unwrap();
+      "artifact":{"digest":format!("sha256:{}","a".repeat(64))}})).unwrap();
     let publisher = SigningKey::from_bytes(&[90; 32]);
     let mut trust = PublisherTrustStore::default();
     trust

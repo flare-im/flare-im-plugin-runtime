@@ -173,7 +173,7 @@ fn manifest() -> Vec<u8> {
                              "input": {"id": "/id"}}]
             }}]
         },
-        "artifact": {"digest": format!("sha256:{}", "a".repeat(64)), "signatureRef": "test"}
+        "artifact": {"digest": format!("sha256:{}", "a".repeat(64))}
     }))
     .unwrap()
 }

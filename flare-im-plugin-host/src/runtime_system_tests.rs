@@ -47,7 +47,7 @@ fn manifest() -> Vec<u8> {
             "permissions": [{"id": "read", "label": {"en-US": "View"}, "risk": "low"}],
             "operations": [{"id": "example.life.list", "mode": "query", "permission": "read"}]
         },
-        "artifact": {"digest": format!("sha256:{}", "a".repeat(64)), "signatureRef": "test"}
+        "artifact": {"digest": format!("sha256:{}", "a".repeat(64))}
     }))
     .unwrap()
 }
