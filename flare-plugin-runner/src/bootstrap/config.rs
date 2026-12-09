@@ -9,7 +9,7 @@ use flare_im_server_runtime::config::{
 };
 use serde::Deserialize;
 
-use crate::application::RunnerSettings;
+use crate::application::{ObjectEndpoints, RunnerSettings};
 use crate::infrastructure::adapters::package_http::PublisherKey;
 
 #[derive(Deserialize)]
@@ -48,6 +48,33 @@ pub struct PluginRunnerConfig {
     pub poll_seconds: u64,
     #[serde(default = "default_retry_seconds")]
     pub retry_seconds: u64,
+    /// The pool's object storage, when it has one: plugins whose profile asks get a bucket each.
+    #[serde(default)]
+    pub object_storage: Option<ObjectStorageConfig>,
+    /// The operator's plugin profiles: `<dir>/<key>/profile.toml` and `secrets/`.
+    #[serde(default)]
+    pub profiles_dir: Option<PathBuf>,
+}
+
+/// rustfs, where the runner makes a bucket and a login limited to it per plugin.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectStorageConfig {
+    /// As the runner reaches it.
+    pub endpoint: String,
+    /// As plugin containers reach it.
+    pub plugin_endpoint: String,
+    /// As clients reach it, for the addresses plugins sign.
+    pub public_endpoint: String,
+    #[serde(default = "default_region")]
+    pub region: String,
+    /// An account that may make `flare-*-staging` buckets, users and policies.
+    pub access_key: String,
+    pub secret_key: Secret,
+}
+
+fn default_region() -> String {
+    "us-east-1".into()
 }
 
 fn default_podman() -> String {
@@ -102,6 +129,13 @@ impl Validate for PluginRunnerConfig {
         if !self.data_dir.is_absolute() {
             out.push("data_dir", "an absolute path");
         }
+        if self
+            .profiles_dir
+            .as_ref()
+            .is_some_and(|dir| !dir.is_absolute())
+        {
+            out.push("profiles_dir", "an absolute path");
+        }
     }
 }
 
@@ -128,6 +162,11 @@ impl PluginRunnerConfig {
             bridge_url: self.bridge_url.clone(),
             call_public_keys: self.call_public_keys.clone(),
             retry_after: Duration::from_secs(self.retry_seconds),
+            object_storage: self.object_storage.as_ref().map(|store| ObjectEndpoints {
+                endpoint: store.plugin_endpoint.clone(),
+                public_endpoint: store.public_endpoint.clone(),
+                region: store.region.clone(),
+            }),
         }
     }
 }

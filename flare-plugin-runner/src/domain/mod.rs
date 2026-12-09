@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Result, RunnerError};
 
 pub mod ports;
+pub mod profile;
 
 /// The port a plugin listens on inside its container.
 pub const CONTAINER_PORT: u16 = 7900;
@@ -172,6 +173,23 @@ impl PluginNames {
 /// The lowest port of `range` no placement uses.
 pub fn free_port(range: RangeInclusive<u16>, used: &BTreeSet<u16>) -> Option<u16> {
     range.into_iter().find(|port| !used.contains(port))
+}
+
+/// A new deployment's port: the profile's pinned one, which other services dial, or else the
+/// lowest free one.
+pub fn place_port(
+    range: RangeInclusive<u16>,
+    used: &BTreeSet<u16>,
+    pinned: Option<u16>,
+) -> Result<u16> {
+    match pinned {
+        Some(port) if range.contains(&port) && !used.contains(&port) => Ok(port),
+        Some(port) => Err(RunnerError::Unsupported(format!(
+            "plugin profile: port {port} is taken or outside the runner's range"
+        ))),
+        None => free_port(range, used)
+            .ok_or_else(|| RunnerError::Unsupported("no free plugin port".into())),
+    }
 }
 
 /// What to do with one deployment this round.

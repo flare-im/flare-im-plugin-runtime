@@ -6,7 +6,10 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use toml::{Table, Value};
 
 use super::RunnerSettings;
-use crate::domain::ports::{ContainerSpec, DeploymentPaths, Files, PluginDatabase, Release};
+use crate::domain::ports::{
+    ContainerSpec, DeploymentPaths, Files, LoadedProfile, PluginDatabase, PluginObjects, Release,
+};
+use crate::domain::profile::{PROFILE_DIR, Publish};
 use crate::domain::{
     CONTAINER_PORT, Placement, PluginNames, container_name, migration_container_name,
 };
@@ -50,6 +53,15 @@ fn state_url(runtime_url: &str, schema: &str) -> String {
     format!("{runtime_url}{joiner}options=-csearch_path%3D{schema}")
 }
 
+/// What a plugin gets besides its database: its pool profile and, when the profile asks, a bucket.
+pub(super) struct Provided<'a> {
+    pub profile: &'a LoadedProfile,
+    pub objects: Option<&'a PluginObjects>,
+    /// (host directory, container path).
+    pub volume: Option<(std::path::PathBuf, String)>,
+    pub publish_more: Vec<Publish>,
+}
+
 pub(super) fn serve_files(
     settings: &RunnerSettings,
     names: &PluginNames,
@@ -57,7 +69,8 @@ pub(super) fn serve_files(
     release: &Release,
     database: &PluginDatabase,
     signing_seed: String,
-) -> Files {
+    provided: &Provided<'_>,
+) -> Result<Files> {
     let mut product = vec![
         (
             "manifest_path",
@@ -93,16 +106,48 @@ pub(super) fn serve_files(
     if let Some(bridge) = &settings.bridge_url {
         product.push(("bridge_url", Value::String(bridge.clone())));
     }
-    let service = table([
-        ("listen", Value::String(format!("0.0.0.0:{CONTAINER_PORT}"))),
-        ("database_url", secret("database_url")),
-    ]);
+    // The profile first; the runner's own keys after it, which `PluginProfile::check` keeps apart.
+    let mut service = provided.profile.profile.config.clone();
+    service.insert(
+        "listen".into(),
+        Value::String(format!("0.0.0.0:{CONTAINER_PORT}")),
+    );
+    service.insert("database_url".into(), secret("database_url"));
+    let mut files = Vec::new();
+    if let Some(objects) = provided.objects {
+        let endpoints = settings
+            .object_storage
+            .as_ref()
+            .ok_or_else(|| RunnerError::Unsupported("this pool has no object storage".into()))?;
+        service.insert(
+            "staging".into(),
+            table([
+                ("bucket", Value::String(objects.bucket.clone())),
+                ("endpoint", Value::String(endpoints.endpoint.clone())),
+                (
+                    "public_endpoint",
+                    Value::String(endpoints.public_endpoint.clone()),
+                ),
+                ("region", Value::String(endpoints.region.clone())),
+                ("access_key", secret("staging_access_key")),
+                ("secret_key", secret("staging_secret_key")),
+            ]),
+        );
+        files.push((
+            "staging_access_key",
+            objects.access_key.clone().into_bytes(),
+        ));
+        files.push((
+            "staging_secret_key",
+            objects.secret_key.clone().into_bytes(),
+        ));
+    }
     let mut services = Table::new();
-    services.insert(names.key.clone(), service);
+    services.insert(names.key.clone(), Value::Table(service));
     let mut root = Table::new();
     root.insert("product".into(), table(product));
     root.insert("services".into(), Value::Table(services));
-    vec![
+    files.extend([
         ("config.toml", render(root)),
         ("manifest_signature", release.signature.clone().into_bytes()),
         (
@@ -119,7 +164,8 @@ pub(super) fn serve_files(
         ),
         ("database_url", database.runtime_url.clone().into_bytes()),
         ("runtime_signing_key", signing_seed.into_bytes()),
-    ]
+    ]);
+    Ok(files)
 }
 
 pub(super) fn migrate_files(owner_url: &str) -> Files {
@@ -157,7 +203,9 @@ pub(super) fn migration_spec(
             (paths.release.clone(), "/plugin".into()),
             (paths.migrate.clone(), CONFIG_DIR.into()),
         ],
+        volume: None,
         publish: None,
+        publish_more: vec![],
         memory_mib: 256,
         pids: 64,
     }
@@ -167,21 +215,28 @@ pub(super) fn serve_spec(
     settings: &RunnerSettings,
     placement: &Placement,
     paths: &DeploymentPaths,
+    provided: &Provided<'_>,
 ) -> ContainerSpec {
+    let mut mounts = vec![
+        (paths.release.clone(), "/plugin".into()),
+        (paths.serve.clone(), CONFIG_DIR.into()),
+    ];
+    if let Some(secrets) = &provided.profile.secrets {
+        mounts.push((secrets.clone(), PROFILE_DIR.into()));
+    }
     ContainerSpec {
         name: container_name(&placement.deployment_id),
         image: settings.image.clone(),
         entrypoint: PROGRAM.into(),
         args: config_args(),
-        mounts: vec![
-            (paths.release.clone(), "/plugin".into()),
-            (paths.serve.clone(), CONFIG_DIR.into()),
-        ],
+        mounts,
+        volume: provided.volume.clone(),
         publish: Some((
             SocketAddr::new(settings.bind_host, placement.port),
             CONTAINER_PORT,
         )),
-        memory_mib: 512,
+        publish_more: provided.publish_more.clone(),
+        memory_mib: provided.profile.profile.memory_mib.unwrap_or(512),
         pids: 256,
     }
 }
@@ -201,8 +256,16 @@ mod tests {
             bridge_url: Some("http://172.31.250.2:50110".into()),
             call_public_keys: "[]".into(),
             retry_after: Duration::from_secs(60),
+            object_storage: None,
         };
         let names = PluginNames::of("plugin.poll").unwrap();
+        let profile = LoadedProfile::default();
+        let provided = Provided {
+            profile: &profile,
+            objects: None,
+            volume: None,
+            publish_more: vec![],
+        };
         let placement = Placement {
             deployment_id: "poll-1".into(),
             plugin_id: "plugin.poll".into(),
@@ -229,7 +292,9 @@ mod tests {
             &release,
             &database,
             "seed".into(),
-        );
+            &provided,
+        )
+        .unwrap();
         let config: Table = toml::from_str(std::str::from_utf8(&files[0].1).unwrap()).unwrap();
         assert_eq!(
             config["product"]["grpc_authority"].as_str(),
@@ -275,7 +340,7 @@ mod tests {
                 .mounts
                 .contains(&("/d/migrate".into(), "/etc/flare".into()))
         );
-        let serve = serve_spec(&settings, &placement, &paths);
+        let serve = serve_spec(&settings, &placement, &paths, &provided);
         assert_eq!(
             serve.publish,
             Some(("172.31.250.1:17901".parse().unwrap(), CONTAINER_PORT))

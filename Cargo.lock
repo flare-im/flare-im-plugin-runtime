@@ -844,6 +844,7 @@ dependencies = [
  "flare-im-plugin-sdk-protocol",
  "flare-im-server-runtime",
  "getrandom 0.3.4",
+ "hmac 0.12.1",
  "prost-types",
  "reqwest",
  "serde",

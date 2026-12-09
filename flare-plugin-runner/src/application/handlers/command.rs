@@ -6,21 +6,22 @@ use std::time::Instant;
 
 use crate::application::RunnerSettings;
 use crate::application::plugin_files::{
-    migrate_files, migration_spec, runtime_key, serve_files, serve_spec,
+    Provided, migrate_files, migration_spec, runtime_key, serve_files, serve_spec,
 };
 use crate::domain::ports::{
-    ContainerEngine, CoreRunner, DatabaseProvisioner, DeploymentStore, PackageSource,
+    ContainerEngine, CoreRunner, DatabaseProvisioner, DeploymentStore, ObjectStorage, PackageSource,
 };
 use crate::domain::{
-    Assignment, Phase, Placement, PluginNames, Report, Step, container_name, free_port, plan,
-    valid_deployment_id,
+    Assignment, CONTAINER_PORT, Phase, Placement, PluginNames, Report, Step, container_name,
+    place_port, plan, valid_deployment_id,
 };
 use crate::error::{Result, RunnerError};
 
-pub struct RunnerCommandHandler<C, P, D, E, S> {
+pub struct RunnerCommandHandler<C, P, D, O, E, S> {
     core: C,
     packages: P,
     databases: D,
+    objects: O,
     engine: E,
     store: S,
     settings: RunnerSettings,
@@ -30,11 +31,12 @@ pub struct RunnerCommandHandler<C, P, D, E, S> {
     retry_at: HashMap<String, Instant>,
 }
 
-impl<C, P, D, E, S> RunnerCommandHandler<C, P, D, E, S>
+impl<C, P, D, O, E, S> RunnerCommandHandler<C, P, D, O, E, S>
 where
     C: CoreRunner,
     P: PackageSource,
     D: DatabaseProvisioner,
+    O: ObjectStorage,
     E: ContainerEngine,
     S: DeploymentStore,
 {
@@ -42,6 +44,7 @@ where
         core: C,
         packages: P,
         databases: D,
+        objects: O,
         engine: E,
         store: S,
         settings: RunnerSettings,
@@ -50,6 +53,7 @@ where
             core,
             packages,
             databases,
+            objects,
             engine,
             store,
             settings,
@@ -156,6 +160,25 @@ where
         self.report_once(Report::phase(id, Phase::Provisioning))
             .await;
         let database = self.databases.ensure(&names).await?;
+        let profile = self.store.profile(&names).await?;
+        profile.profile.check()?;
+        let publish_more = profile
+            .profile
+            .publishes(&self.settings.ports, CONTAINER_PORT)?;
+        let objects = match profile.profile.object_storage {
+            true => Some(self.objects.ensure(&names).await?),
+            false => None,
+        };
+        let volume = match &profile.profile.volume {
+            Some(path) => Some((self.store.volume(&names).await?, path.clone())),
+            None => None,
+        };
+        let provided = Provided {
+            profile: &profile,
+            objects: objects.as_ref(),
+            volume,
+            publish_more,
+        };
 
         self.report_once(Report::phase(id, Phase::Migrating)).await;
         let paths = self.store.paths(id);
@@ -187,8 +210,7 @@ where
                     .iter()
                     .map(|placement| placement.port)
                     .collect();
-                free_port(self.settings.ports.clone(), &used)
-                    .ok_or_else(|| RunnerError::Unsupported("no free plugin port".into()))?
+                place_port(self.settings.ports.clone(), &used, profile.profile.port)?
             }
         };
         let (seed, public) = runtime_key()?;
@@ -209,14 +231,15 @@ where
                     &release,
                     &database,
                     seed,
-                ),
+                    &provided,
+                )?,
             )
             .await?;
         self.store.save(&placement).await?;
         self.engine.remove(&container_name(id)).await?;
         self.engine
             .start(
-                &serve_spec(&self.settings, &placement, &paths),
+                &serve_spec(&self.settings, &placement, &paths, &provided),
                 SocketAddr::new(self.settings.bind_host, port),
             )
             .await?;

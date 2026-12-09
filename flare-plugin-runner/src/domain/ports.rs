@@ -1,9 +1,10 @@
-//! What the runner needs from the outside: Core, the package staging, PostgreSQL, the container
-//! engine and its own data directory.
+//! What the runner needs from the outside: Core, the package staging, PostgreSQL, object storage,
+//! the container engine and its own data directory.
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use super::profile::{PluginProfile, Publish};
 use super::{Assignment, Placement, PluginNames, Report};
 use crate::error::Result;
 
@@ -49,6 +50,27 @@ pub trait DatabaseProvisioner: Send + Sync {
     fn ensure(&self, names: &PluginNames) -> impl Future<Output = Result<PluginDatabase>> + Send;
 }
 
+/// A plugin's bucket and the login limited to it; the secret key is a credential.
+pub struct PluginObjects {
+    pub bucket: String,
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+pub trait ObjectStorage: Send + Sync {
+    /// The plugin's bucket and its login, created on first use and kept for every version; fails
+    /// when this pool has no object storage.
+    fn ensure(&self, names: &PluginNames) -> impl Future<Output = Result<PluginObjects>> + Send;
+}
+
+/// A plugin's profile on this pool and the directory of the secret files it names.
+#[derive(Debug, Clone, Default)]
+pub struct LoadedProfile {
+    pub profile: PluginProfile,
+    /// Mounted read-only at `/etc/flare/profile` when present.
+    pub secrets: Option<PathBuf>,
+}
+
 /// A container the runner starts: its program and configuration come in read-only mounts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContainerSpec {
@@ -58,8 +80,12 @@ pub struct ContainerSpec {
     pub args: Vec<String>,
     /// (host path, container path), mounted read-only.
     pub mounts: Vec<(PathBuf, String)>,
+    /// (host path, container path) of the one writable mount, kept across versions.
+    pub volume: Option<(PathBuf, String)>,
     /// (host address, container port) to publish.
     pub publish: Option<(SocketAddr, u16)>,
+    /// The profile's further ports.
+    pub publish_more: Vec<Publish>,
     pub memory_mib: u32,
     pub pids: u32,
 }
@@ -110,6 +136,10 @@ pub trait DeploymentStore: Send + Sync {
     /// Replaces the directory's files.
     fn write(&self, dir: PathBuf, files: Files) -> impl Future<Output = Result<()>> + Send;
     fn forget_migration(&self, deployment_id: &str) -> impl Future<Output = Result<()>> + Send;
+    /// The plugin's profile on this pool; the default one when the operator wrote none.
+    fn profile(&self, names: &PluginNames) -> impl Future<Output = Result<LoadedProfile>> + Send;
+    /// The plugin's writable directory, made owner-only on first use.
+    fn volume(&self, names: &PluginNames) -> impl Future<Output = Result<PathBuf>> + Send;
     fn save(&self, placement: &Placement) -> impl Future<Output = Result<()>> + Send;
     fn remove(&self, deployment_id: &str) -> impl Future<Output = Result<()>> + Send;
 }

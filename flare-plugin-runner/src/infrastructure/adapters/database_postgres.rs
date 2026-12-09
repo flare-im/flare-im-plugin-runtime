@@ -1,14 +1,13 @@
 //! Gives each plugin its own database and two logins, with a provisioner login that may create
 //! roles and databases but is no superuser. Passwords stay in owner-only files under the runner's
 //! data directory, so every version of a plugin reuses its data.
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool};
-use tokio::io::AsyncWriteExt;
 
+use super::kept_secret::kept_secret;
 use crate::domain::PluginNames;
 use crate::domain::ports::{DatabaseProvisioner, PluginDatabase};
 use crate::error::{Result, RunnerError};
@@ -41,47 +40,10 @@ impl PostgresProvisioner {
         })
     }
 
-    /// The role's password and whether it was just made (and must be set on the role).
-    async fn password(&self, role: &str) -> Result<(String, bool)> {
-        let path = self.passwords.join(role);
-        match tokio::fs::read_to_string(&path).await {
-            Ok(password) if !password.trim().is_empty() => {
-                return Ok((password.trim().to_owned(), false));
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err(RunnerError::Files("password file unreadable".into())),
-        }
-        let mut raw = [0u8; 24];
-        getrandom::fill(&mut raw).map_err(|_| RunnerError::Files("no randomness".into()))?;
-        let password: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-        tokio::fs::create_dir_all(&self.passwords)
-            .await
-            .map_err(|_| RunnerError::Files("password directory".into()))?;
-        tokio::fs::set_permissions(&self.passwords, std::fs::Permissions::from_mode(0o700))
-            .await
-            .map_err(|_| RunnerError::Files("password directory".into()))?;
-        let mut file = tokio::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&path)
-            .await
-            .map_err(|_| RunnerError::Files("password file".into()))?;
-        file.write_all(password.as_bytes())
-            .await
-            .map_err(|_| RunnerError::Files("password file".into()))?;
-        file.sync_all()
-            .await
-            .map_err(|_| RunnerError::Files("password file".into()))?;
-        Ok((password, true))
-    }
-
     /// Creates the login, or sets the password of one whose file was lost. Role names come from
     /// [`PluginNames`] and passwords are hex, so both are safe inside the statement.
     async fn login(&self, connection: &mut PgConnection, role: &str) -> Result<String> {
-        let (password, fresh) = self.password(role).await?;
+        let (password, fresh) = kept_secret(&self.passwords, role).await?;
         let exists: bool =
             sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=$1)")
                 .bind(role)

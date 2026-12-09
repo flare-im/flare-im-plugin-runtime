@@ -122,9 +122,17 @@ fn run_args(spec: &ContainerSpec, detach: bool) -> Vec<String> {
         args.push("--volume".into());
         args.push(format!("{}:{container}:ro", host.display()));
     }
+    if let Some((host, container)) = &spec.volume {
+        args.push("--volume".into());
+        args.push(format!("{}:{container}:rw", host.display()));
+    }
     if let Some((address, port)) = spec.publish {
         args.push("--publish".into());
         args.push(format!("{address}:{port}/tcp"));
+    }
+    for publish in &spec.publish_more {
+        args.push("--publish".into());
+        args.push(publish.podman());
     }
     args.push(spec.image.clone());
     args.extend(spec.args.iter().cloned());
@@ -224,7 +232,14 @@ mod tests {
             entrypoint: "/plugin/plugin".into(),
             args: strings(["--config", "/etc/flare/config.toml"]),
             mounts: vec![("/d/release".into(), "/plugin".into())],
+            volume: Some(("/d/volumes/poll".into(), "/var/lib/poll".into())),
             publish: Some(("172.31.250.1:17900".parse().unwrap(), 7900)),
+            publish_more: crate::domain::profile::PluginProfile {
+                publish: vec!["0.0.0.0:40000-40001:40000-40001/udp".into()],
+                ..Default::default()
+            }
+            .publishes(&(17900..=17999), 7900)
+            .unwrap(),
             memory_mib: 512,
             pids: 256,
         };
@@ -234,7 +249,8 @@ mod tests {
             "--userns keep-id:uid=10001,gid=10001 --user 10001:10001 --read-only",
             "--cap-drop all --security-opt no-new-privileges --pids-limit 256 --memory 512m",
             "--entrypoint /plugin/plugin --volume /d/release:/plugin:ro",
-            "--publish 172.31.250.1:17900:7900/tcp base@sha256:1 --config /etc/flare/config.toml",
+            "--volume /d/volumes/poll:/var/lib/poll:rw --publish 172.31.250.1:17900:7900/tcp",
+            "--publish 0.0.0.0:40000-40001:40000-40001/udp base@sha256:1",
         ] {
             assert!(args.contains(expected), "{expected} missing from {args}");
         }

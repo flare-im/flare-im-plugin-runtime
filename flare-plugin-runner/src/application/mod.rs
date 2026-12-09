@@ -21,4 +21,14 @@ pub struct RunnerSettings {
     pub call_public_keys: String,
     /// How long a failed deployment waits before the next attempt.
     pub retry_after: Duration,
+    /// Object storage as plugins reach it, when this pool has one.
+    pub object_storage: Option<ObjectEndpoints>,
+}
+
+/// Where a plugin's bucket is: from its container, from clients, and the region it signs for.
+#[derive(Debug, Clone)]
+pub struct ObjectEndpoints {
+    pub endpoint: String,
+    pub public_endpoint: String,
+    pub region: String,
 }

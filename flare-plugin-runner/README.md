@@ -22,9 +22,30 @@ Configuration is `services.plugin_runner` (environment prefix `FLARE_PLUGIN_RUNN
 | `image`, `podman` | The base image pinned by image ID (`sha256:<64 hex>`), and the podman command |
 | `bind_host`, `advertise_host`, `port_range` | Where plugin ports are published and the host Core dials |
 | `poll_seconds`, `retry_seconds` | Round interval and the wait after a failed deployment |
+| `object_storage` | rustfs: `endpoint` (runner), `plugin_endpoint`, `public_endpoint` (the IM origin), `region`, and an `access_key`/`secret_key` that may make `flare-*-staging` buckets, users and policies |
+| `profiles_dir` | The operator's plugin profiles, below |
 
 Core must grant the runner's subject `flare.extension.v1.plugin_runner.list_assignments` and
 `flare.extension.v1.plugin_runner.report_deployment` for all apps, scoped to its deployments.
+
+## Plugin profiles
+
+A plugin needs more than its database on some pools. `<profiles_dir>/<key>/profile.toml` says what
+this pool gives plugin `plugin.<key>`; `<key>/secrets/`, owned by the runner user, is mounted
+read-only at `/etc/flare-profile`. Every version of the plugin gets the same.
+
+```toml
+object_storage = true            # bucket flare-<key>-staging, a login limited to it -> services.<key>.staging
+volume = "/var/lib/flare-realname"   # <data_dir>/volumes/<key>, writable, kept across versions
+port = 17928                     # pinned gRPC port, for plugins other services dial
+publish = ["172.29.226.1:17829:7929/tcp", "0.0.0.0:40000-40100:40000-40100/udp"]
+memory_mib = 1024
+[config]                         # merged into services.<key>
+pii_keys_file = "/etc/flare-profile/pii-keys.json"
+```
+
+A profile cannot set `listen`, `database_url` or `staging`, mount over `/plugin`, `/etc/flare` or
+`/tmp`, or publish a TCP port in `port_range`; such a deployment fails with the reason.
 
 ## Images and the program
 

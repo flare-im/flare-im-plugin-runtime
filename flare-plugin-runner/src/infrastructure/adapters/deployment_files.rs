@@ -1,18 +1,24 @@
 //! A deployment's files under the runner's data directory, `<root>/<id>/` with `release/`,
-//! `serve/`, `migrate/` and `placement.json`; directories owner-only, files written whole.
+//! `serve/`, `migrate/` and `placement.json`; directories owner-only, files written whole. Beside
+//! them: each plugin's kept volume, and the operator's plugin profiles.
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use tokio::io::AsyncWriteExt;
 
-use crate::domain::Placement;
-use crate::domain::ports::{DeploymentPaths, DeploymentStore, Files, Release};
+use crate::domain::ports::{DeploymentPaths, DeploymentStore, Files, LoadedProfile, Release};
+use crate::domain::profile::PluginProfile;
+use crate::domain::{Placement, PluginNames};
 use crate::error::{Result, RunnerError};
 
 const PLACEMENT: &str = "placement.json";
 
 pub struct DeploymentFiles {
     root: PathBuf,
+    /// `<volumes>/<key>/`, one per plugin, kept across versions.
+    volumes: PathBuf,
+    /// `<profiles>/<key>/profile.toml` and `secrets/`, written by the operator.
+    profiles: Option<PathBuf>,
 }
 
 fn files_error(what: &str, path: &Path, error: std::io::Error) -> RunnerError {
@@ -61,8 +67,12 @@ async fn write_file(dir: &Path, name: &str, bytes: &[u8], mode: u32) -> Result<(
 }
 
 impl DeploymentFiles {
-    pub fn new(root: PathBuf) -> Self {
-        Self { root }
+    pub fn new(root: PathBuf, volumes: PathBuf, profiles: Option<PathBuf>) -> Self {
+        Self {
+            root,
+            volumes,
+            profiles,
+        }
     }
 
     fn dir(&self, deployment_id: &str) -> PathBuf {
@@ -152,6 +162,31 @@ impl DeploymentStore for DeploymentFiles {
     async fn remove(&self, deployment_id: &str) -> Result<()> {
         remove_dir(&self.dir(deployment_id)).await
     }
+
+    async fn profile(&self, names: &PluginNames) -> Result<LoadedProfile> {
+        let Some(profiles) = &self.profiles else {
+            return Ok(LoadedProfile::default());
+        };
+        let dir = profiles.join(&names.key);
+        let path = dir.join("profile.toml");
+        let profile = match tokio::fs::read_to_string(&path).await {
+            Ok(text) => PluginProfile::parse(&text)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => PluginProfile::default(),
+            Err(error) => return Err(files_error("read", &path, error)),
+        };
+        let secrets = dir.join("secrets");
+        let secrets = tokio::fs::metadata(&secrets)
+            .await
+            .is_ok_and(|meta| meta.is_dir())
+            .then_some(secrets);
+        Ok(LoadedProfile { profile, secrets })
+    }
+
+    async fn volume(&self, names: &PluginNames) -> Result<PathBuf> {
+        let dir = self.volumes.join(&names.key);
+        make_dir(&dir).await?;
+        Ok(dir)
+    }
 }
 
 #[cfg(test)]
@@ -168,7 +203,7 @@ mod tests {
     #[tokio::test]
     async fn placements_survive_on_disk_and_files_stay_owner_only() {
         let root = scratch();
-        let store = DeploymentFiles::new(root.clone());
+        let store = DeploymentFiles::new(root.join("deployments"), root.join("volumes"), None);
         assert!(store.placements().await.unwrap().is_empty());
         let placement = Placement {
             deployment_id: "poll-1".into(),
@@ -209,6 +244,36 @@ mod tests {
         store.remove("poll-1").await.unwrap();
         store.remove("poll-1").await.unwrap();
         assert!(store.placements().await.unwrap().is_empty());
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn profiles_are_read_per_plugin_and_volumes_stay_owner_only() {
+        let root = scratch();
+        let names = PluginNames::of("plugin.realname").unwrap();
+        let store = DeploymentFiles::new(
+            root.join("deployments"),
+            root.join("volumes"),
+            Some(root.join("profiles")),
+        );
+        let none = store.profile(&names).await.unwrap();
+        assert_eq!(none.profile, PluginProfile::default());
+        assert!(none.secrets.is_none());
+
+        std::fs::create_dir_all(root.join("profiles/realname/secrets")).unwrap();
+        std::fs::write(
+            root.join("profiles/realname/profile.toml"),
+            "object_storage = true\nvolume = \"/var/lib/flare-realname\"\n",
+        )
+        .unwrap();
+        let loaded = store.profile(&names).await.unwrap();
+        assert!(loaded.profile.object_storage);
+        assert_eq!(loaded.secrets, Some(root.join("profiles/realname/secrets")));
+
+        let volume = store.volume(&names).await.unwrap();
+        assert_eq!(volume, root.join("volumes/realname"));
+        let mode = std::fs::metadata(&volume).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
         std::fs::remove_dir_all(root).ok();
     }
 }
