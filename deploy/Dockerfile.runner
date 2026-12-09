@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+# Builds the runner program only. The context is a workspace source snapshot:
+#   podman build --target program --output type=local,dest=DIR \
+#     --file flare-im-plugin-runtime/deploy/Dockerfile.runner SNAPSHOT
+ARG BUILDER_IMAGE=flare-plugin-builder
+FROM ${BUILDER_IMAGE} AS build
+COPY flare-im-core-protocol ./flare-im-core-protocol
+COPY flare-im-core-protocol-grpc ./flare-im-core-protocol-grpc
+COPY flare-im-server-runtime ./flare-im-server-runtime
+COPY flare-im-plugin-sdk ./flare-im-plugin-sdk
+COPY flare-im-plugin-runtime ./flare-im-plugin-runtime
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/target \
+    CARGO_TARGET_DIR=/build/target cargo build --locked --release \
+        --manifest-path flare-im-plugin-runtime/Cargo.toml -p flare-plugin-runner \
+    && install -Dm755 /build/target/release/flare-plugin-runner /out/flare-plugin-runner
+
+FROM scratch AS program
+COPY --from=build /out/flare-plugin-runner /flare-plugin-runner

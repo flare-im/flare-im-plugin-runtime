@@ -36,7 +36,7 @@ pub struct PluginRunnerConfig {
     #[serde(default)]
     pub bridge_url: Option<String>,
     pub data_dir: PathBuf,
-    /// The base image every plugin runs in, pinned by digest.
+    /// The base image every plugin runs in, pinned by image ID (`sha256:<64 hex>`).
     pub image: String,
     #[serde(default = "default_podman")]
     pub podman: String,

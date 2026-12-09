@@ -1,0 +1,10 @@
+# syntax=docker/dockerfile:1
+# flare-plugin-base: the only image plugin programs run in. The runner mounts the signed program at
+# /plugin read-only and runs it as uid 10001 on a read-only root; runners pin this image by digest.
+ARG RUNTIME_IMAGE=debian:bookworm-slim
+FROM ${RUNTIME_IMAGE}
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 flare && useradd --uid 10001 --gid 10001 --no-create-home flare
+USER 10001:10001
+WORKDIR /tmp

@@ -8,7 +8,7 @@ mod plugin_files;
 /// How this runner places what it runs.
 #[derive(Debug, Clone)]
 pub struct RunnerSettings {
-    /// The base image every plugin runs in, pinned by digest.
+    /// The base image every plugin runs in, pinned by image ID (`sha256:<64 hex>`).
     pub image: String,
     /// Where plugin ports are published on this host.
     pub bind_host: IpAddr,
