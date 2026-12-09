@@ -158,14 +158,14 @@ impl RustfsStorage {
         })
     }
 
-    /// Sends one signed PUT; `exists` is an error code that also means done.
+    /// Sends one signed PUT; `exists` lists error codes that also mean done.
     async fn put(
         &self,
         admin: &RustfsAdmin,
         path: &str,
         query: &[(&str, &str)],
         body: Vec<u8>,
-        exists: Option<&str>,
+        exists: &[&str],
     ) -> Result<()> {
         let base = reqwest::Url::parse(&admin.endpoint)
             .map_err(|_| RunnerError::Unsupported("object storage endpoint".into()))?;
@@ -204,7 +204,10 @@ impl RustfsStorage {
             return Ok(());
         }
         let text = response.text().await.unwrap_or_default();
-        if exists.is_some_and(|code| text.contains(&format!("<Code>{code}</Code>"))) {
+        if exists
+            .iter()
+            .any(|code| text.contains(&format!("<Code>{code}</Code>")))
+        {
             return Ok(());
         }
         Err(RunnerError::Files(format!(
@@ -227,7 +230,9 @@ impl ObjectStorage for RustfsStorage {
             &bucket_path,
             &[],
             vec![],
-            Some("BucketAlreadyOwnedByYou"),
+            // RustFS answers BucketAlreadyExists even to the login that made it; the runner's
+            // admin login owns every flare-*-staging name in this store.
+            &["BucketAlreadyOwnedByYou", "BucketAlreadyExists"],
         )
         .await?;
         let user = serde_json::json!({"secretKey": secret_key, "status": "enabled"});
@@ -236,7 +241,7 @@ impl ObjectStorage for RustfsStorage {
             "/rustfs/admin/v3/add-user",
             &[("accessKey", &bucket)],
             user.to_string().into_bytes(),
-            None,
+            &[],
         )
         .await?;
         self.put(
@@ -244,7 +249,7 @@ impl ObjectStorage for RustfsStorage {
             "/rustfs/admin/v3/add-canned-policy",
             &[("name", &bucket)],
             policy(&bucket).into_bytes(),
-            None,
+            &[],
         )
         .await?;
         self.put(
@@ -256,7 +261,7 @@ impl ObjectStorage for RustfsStorage {
                 ("isGroup", "false"),
             ],
             vec![],
-            None,
+            &[],
         )
         .await?;
         Ok(PluginObjects {
@@ -359,19 +364,13 @@ mod tests {
                 "/flare-poll-staging/a.txt",
                 &[],
                 b"own".to_vec(),
-                None,
+                &[],
             )
             .await
             .unwrap();
         assert!(
             as_poll
-                .put(
-                    login,
-                    "/flare-other-staging/a.txt",
-                    &[],
-                    b"x".to_vec(),
-                    None
-                )
+                .put(login, "/flare-other-staging/a.txt", &[], b"x".to_vec(), &[])
                 .await
                 .is_err(),
             "another plugin's bucket is closed"
