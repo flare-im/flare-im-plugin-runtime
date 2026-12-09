@@ -15,7 +15,11 @@ async fn fixture() -> (
     let raw=serde_json::to_vec(&json!({"manifestVersion":1,"pluginId":"observer","version":"1.0.0","apiVersion":"1.0",
       "displayName":"Observer","publisher":{"publisherId":"test","displayName":"Test"},
       "runtime":{"kind":"grpc","service":"test.Plugin","protocol":"flare.capability.v1"},
-      "dependencies":[{"pluginId":"tasks","versionRange":">=1.0.0, <2.0.0","optional":true}],
+      "dependencies":[{"pluginId":"plugin.example.records","versionRange":">=1.0.0, <2.0.0","optional":true}],
+      "dependencyChoices":[{"alias":"catalog","oneOf":[
+          {"pluginId":"plugin.example.catalog","versionRange":"^1"},
+          {"pluginId":"plugin.example.archive","versionRange":"^1"}
+      ],"optional":true}],
       "capabilities":[{"id":"observer","operations":[{"id":"receive","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":["observe"],"hostCapabilities":["plugin.service.dispatch"],"idempotent":true,"timeoutMs":1000},{"id":"daily","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":["observe"],"idempotent":true,"timeoutMs":1000}]}],
       "permissions":[{"id":"observe","description":"Messages","dataScopes":[MESSAGE_EVENTS_SCOPE,MESSAGE_BODY_SCOPE,"plugin.service.dispatch"],"riskLevel":"high"}],
       "eventSubscriptions":[{"eventType":MESSAGE_CREATED,"schemaVersion":1,"operation":"observer.receive","permissionIds":["observe"],"includeBody":true}],

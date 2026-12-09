@@ -1,11 +1,13 @@
 //! Generic trusted service router shared by Core and in-process acceptance rigs.
 //! The directory is the authenticated local control projection, never endpoint
 //! registration, a app URL, or the caller's claimed grant.
+pub use crate::protocol::service::ServiceTarget;
 use crate::protocol::{
     authorization::PluginInvocation,
     invocation::{PluginCallSigner, PluginCallVerifier, PluginRuntimeVerifier},
+    manifest::{PluginManifest, TargetRef},
     resource::{HostCapability, MAX_RESOURCE_BYTES, ResourceWriteRequest},
-    runtime::PluginRuntimeSnapshot,
+    runtime::{PluginRuntimeSnapshot, ResolvedPlugin},
     service::*,
 };
 use crate::{PluginRuntimeHost, VerifiedPluginUser};
@@ -18,6 +20,7 @@ use tonic::{Request, Status};
 /// The message of the refusal for a `user` mode operation whose feature the application closed
 /// or never published. The Core adapter turns exactly this answer into `PLUGIN_FEATURE_DISABLED`.
 pub const FEATURE_DISABLED: &str = "service feature disabled";
+pub const DEPENDENCY_UNRESOLVED: &str = "DEPENDENCY_UNRESOLVED";
 #[tonic::async_trait]
 pub trait ServiceDirectory: Send + Sync {
     async fn snapshot(&self, app: &str) -> Result<Arc<PluginRuntimeSnapshot>, Status>;
@@ -88,7 +91,7 @@ impl PluginServiceRouter {
             return Err(denied());
         }
         let request: ResourceWriteRequest = serde_json::from_slice(bytes).map_err(|_| denied())?;
-        let ResourceWriteRequest::ServiceDispatch(request) = request else {
+        let ResourceWriteRequest::ServiceDispatch(mut request) = request else {
             return Err(denied());
         };
         request.validate().map_err(|_| denied())?;
@@ -115,17 +118,29 @@ impl PluginServiceRouter {
             return Err(denied());
         }
         let source_manifest = source.manifest();
-        let target = snapshot
-            .plugins
-            .iter()
-            .filter(|p| {
-                p.grant.plugin_id == request.target_plugin_id
-                    && source_manifest.requires(&p.grant.plugin_id, &p.grant.plugin_version)
-                    && (request.mode == ServiceMode::Recovery
-                        || p.grant.enabled && !p.grant.revoked)
-            })
-            .max_by_key(|p| (p.grant.enabled && !p.grant.revoked, p.grant.revision))
-            .ok_or_else(denied)?;
+        let mode = request.mode;
+        let direct_target = |id: &str| select_direct_target(&snapshot, source_manifest, id, mode);
+        let target = match request.target().ok_or_else(denied)? {
+            TargetRef::Plugin(id) => direct_target(id).ok_or_else(denied)?,
+            TargetRef::Dependency(alias) => {
+                let selected = source_manifest.resolve_choice(alias, |id| {
+                    direct_target(id).map(|plugin| plugin.grant.plugin_version.as_str())
+                });
+                let Some(target) = selected.ok().and_then(direct_target) else {
+                    // The bridge forwards typed service responses unchanged.
+                    return Ok(PluginServiceResponse {
+                        ok: false,
+                        error_code: Some(DEPENDENCY_UNRESOLVED.into()),
+                        data: None,
+                    });
+                };
+                if !source_manifest.declares_relative_target(alias, &request.operation) {
+                    return Err(denied());
+                }
+                request.operation = format!("{}.{}", target.grant.plugin_id, request.operation);
+                target
+            }
+        };
         let target_manifest = target.manifest();
         if !source_manifest.requires(&target.grant.plugin_id, &target.grant.plugin_version) {
             return Err(denied());
@@ -135,7 +150,7 @@ impl PluginServiceRouter {
             .iter()
             .find(|s| s.operation == request.operation && s.mode == request.mode)
             .ok_or_else(denied)?;
-        // Closing a payment stops new user calls; `recovery` reconciliation is never gated.
+        // Closing a feature stops new user calls; `recovery` reconciliation is never gated.
         if service.mode == ServiceMode::User
             && target
                 .closed()
@@ -376,6 +391,27 @@ impl PluginServiceRouter {
         })
     }
 }
+fn select_direct_target<'a>(
+    snapshot: &'a PluginRuntimeSnapshot,
+    source: &PluginManifest,
+    id: &str,
+    mode: ServiceMode,
+) -> Option<&'a ResolvedPlugin> {
+    snapshot
+        .plugins
+        .iter()
+        .filter(|plugin| {
+            let grant = &plugin.grant;
+            grant.plugin_id == id
+                && source.requires(&grant.plugin_id, &grant.plugin_version)
+                && (mode == ServiceMode::Recovery || grant.enabled && !grant.revoked)
+        })
+        .max_by_key(|plugin| {
+            let grant = &plugin.grant;
+            (grant.enabled && !grant.revoked, grant.revision)
+        })
+}
+
 fn denied() -> Status {
     Status::permission_denied("plugin service delegation denied")
 }
@@ -418,13 +454,13 @@ impl crate::resource::HostResourceClient {
         &self,
         runtime: &PluginRuntimeHost,
         caller: &crate::VerifiedPluginEvent,
-        target: &str,
+        target: impl Into<ServiceTarget>,
         operation: &str,
         business_ref: &str,
         input: Value,
     ) -> Result<PluginServiceResponse, Status> {
         let request = PluginServiceRequest {
-            target_plugin_id: target.into(),
+            target_plugin_id: target.into().into_wire(),
             operation: operation.into(),
             business_ref: business_ref.into(),
             mode: ServiceMode::User,
@@ -438,13 +474,13 @@ impl crate::resource::HostResourceClient {
         &self,
         runtime: &PluginRuntimeHost,
         caller: &VerifiedPluginUser,
-        target: &str,
+        target: impl Into<ServiceTarget>,
         operation: &str,
         business_ref: &str,
         input: Value,
     ) -> Result<PluginServiceResponse, Status> {
         let request = PluginServiceRequest {
-            target_plugin_id: target.into(),
+            target_plugin_id: target.into().into_wire(),
             operation: operation.into(),
             business_ref: business_ref.into(),
             mode: ServiceMode::User,
@@ -458,7 +494,7 @@ impl crate::resource::HostResourceClient {
         &self,
         runtime: &PluginRuntimeHost,
         scope: ServiceRecoveryScope<'_>,
-        target: &str,
+        target: impl Into<ServiceTarget>,
         operation: &str,
         business_ref: &str,
         input: Value,
@@ -467,7 +503,7 @@ impl crate::resource::HostResourceClient {
             .current_grant_id(scope.app_id, scope.grant_id, true)
             .await?;
         let request = PluginServiceRequest {
-            target_plugin_id: target.into(),
+            target_plugin_id: target.into().into_wire(),
             operation: operation.into(),
             business_ref: business_ref.into(),
             mode: ServiceMode::Recovery,
