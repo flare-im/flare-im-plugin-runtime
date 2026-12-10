@@ -44,7 +44,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         with_line_number: false,
         with_ansi: None,
     }));
-    let mut runner = wire::runner(&config)?;
+    let mut runner = wire::runner(&config).await?;
     tracing::info!(runner = %config.subject(), "plugin runner started");
 
     let mut terminate = signal(SignalKind::terminate())?;

@@ -1,7 +1,7 @@
 //! Assembly: Core client, package source, provisioner, engine and store into one handler.
 use crate::application::handlers::command::RunnerCommandHandler;
 use crate::bootstrap::config::PluginRunnerConfig;
-use crate::error::Result;
+use crate::error::{Result, RunnerError};
 use crate::infrastructure::adapters::{
     container_podman::PodmanEngine,
     core_grpc::CoreRunnerGrpc,
@@ -9,7 +9,9 @@ use crate::infrastructure::adapters::{
     deployment_files::DeploymentFiles,
     object_storage_rustfs::{RustfsAdmin, RustfsStorage},
     package_http::PackageHttp,
+    tls_issuer::PoolTlsIssuer,
 };
+use std::sync::Arc;
 
 pub type Runner = RunnerCommandHandler<
     CoreRunnerGrpc,
@@ -20,7 +22,11 @@ pub type Runner = RunnerCommandHandler<
     DeploymentFiles,
 >;
 
-pub fn runner(config: &PluginRunnerConfig) -> Result<Runner> {
+pub async fn runner(config: &PluginRunnerConfig) -> Result<Runner> {
+    let ca_certificate = tokio::fs::read_to_string(&config.tls_ca_certificate_file)
+        .await
+        .map_err(|_| RunnerError::Files("could not read plugin TLS CA certificate".into()))?;
+    let tls_issuer = PoolTlsIssuer::new(&ca_certificate, config.tls_ca_private_key.expose())?;
     Ok(RunnerCommandHandler::new(
         CoreRunnerGrpc::new(
             &config.core_url,
@@ -43,12 +49,17 @@ pub fn runner(config: &PluginRunnerConfig) -> Result<Runner> {
             }),
             config.data_dir.join("objects"),
         )?,
-        PodmanEngine::new(config.podman.clone()),
+        PodmanEngine::new(
+            config.podman.clone(),
+            ca_certificate,
+            config.advertise_host.clone(),
+        ),
         DeploymentFiles::new(
             config.data_dir.join("deployments"),
             config.data_dir.join("volumes"),
             config.profiles_dir.clone(),
         ),
         config.settings(),
+        Arc::new(tls_issuer),
     ))
 }

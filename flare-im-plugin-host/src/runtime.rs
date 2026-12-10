@@ -30,6 +30,7 @@ mod event;
 #[path = "runtime_status.rs"]
 mod status;
 pub use status::AppStatus;
+mod replay;
 #[cfg(test)]
 pub(crate) use status::fixture as status_fixture;
 #[cfg(test)]
@@ -83,6 +84,7 @@ struct Inner {
     states: Arc<dyn super::state_store::AppStateStore>,
     lifecycle: Arc<super::lifecycle::Lifecycle>,
     validation_slots: Arc<tokio::sync::Semaphore>,
+    rejected_tickets: replay::RejectedTickets,
     /// Operations only a staff ticket may invoke.
     admin_operations: BTreeSet<String>,
     /// The staff permission code each admin operation needs
@@ -183,6 +185,10 @@ pub(crate) fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|t| t.as_millis().min(i64::MAX as u128) as i64)
         .unwrap_or(0)
+}
+#[cfg(test)]
+pub(crate) fn test_jti() -> String {
+    runtime_request_id()
 }
 fn denied() -> Status {
     Status::permission_denied("plugin runtime authorization mismatch")
@@ -350,6 +356,7 @@ impl PluginRuntimeHost {
             states,
             lifecycle: Arc::new(super::lifecycle::Lifecycle::default()),
             validation_slots: Arc::new(tokio::sync::Semaphore::new(4)),
+            rejected_tickets: replay::RejectedTickets::default(),
         })))
     }
     /// Declare that the binary serves the data export protocol
@@ -578,16 +585,19 @@ impl PluginRuntimeHost {
         Ok(data)
     }
 
-    /// Admit an independently authenticated workload read against the same
+    /// Admit a declared, independently authenticated workload operation against the same
     /// current installation used by plugin invocation. The workload cannot pick
     /// a historical grant or supply its own revision/configuration. Callers must
-    /// authenticate their source, request scope and read operation first.
+    /// authenticate their source and request scope first.
     pub async fn admit_workload_read(
         &self,
         app: &str,
         operation: &str,
     ) -> Result<WorkloadReadAdmission, Status> {
         let work = self.admit_work()?;
+        if !self.manifest().is_workload_operation(operation) {
+            return Err(denied());
+        }
         let declared = self
             .0
             .manifest
@@ -710,6 +720,7 @@ impl PluginRuntimeHost {
                 .contains(&claims.operation)
             || self.0.admin_operations.contains(&claims.operation)
             || self.0.lifecycle_operations.contains(&claims.operation)
+            || self.manifest().is_workload_operation(&claims.operation)
             || self
                 .manifest()
                 .event_subscriptions
@@ -729,6 +740,9 @@ impl PluginRuntimeHost {
         {
             return Err(denied());
         }
+        claims
+            .matches_input(&replay::input(body)?)
+            .map_err(|_| denied())?;
         // The app state this deployment holds is not the one Core signed under (yet).
         let state = self
             .0
@@ -744,6 +758,9 @@ impl PluginRuntimeHost {
         {
             return Err(projection_stale());
         }
+        let admission = self.0.lifecycle.admit()?;
+        self.register_ticket(&claims.request_id, &claims.jti, claims.expires_at_ms)
+            .await?;
         Ok(VerifiedPluginUser {
             tenant_id: (!state.tenant_id.is_empty()).then(|| state.tenant_id.clone()),
             app_id: claims.app_id,
@@ -756,7 +773,7 @@ impl PluginRuntimeHost {
             delegation: token.into(),
             configuration: serde_json::from_slice(&state.configuration_json)
                 .map_err(|_| denied())?,
-            _admission: self.0.lifecycle.admit()?,
+            _admission: admission,
         })
     }
 
@@ -899,6 +916,9 @@ impl PluginRuntimeHost {
         {
             return Err(projection_stale());
         }
+        claims
+            .matches_input(&replay::input(body)?)
+            .map_err(|_| denied())?;
         let tenant_call = claims.scope.tenant_id();
         if self.0.tenant_operations.contains(&claims.operation) != tenant_call.is_some()
             || tenant_call.is_some_and(|tenant| state.tenant_id != tenant)
@@ -925,6 +945,9 @@ impl PluginRuntimeHost {
                 Some(std::sync::Arc::from(token))
             }
         };
+        let admission = self.0.lifecycle.admit()?;
+        self.register_ticket(&claims.request_id, &claims.jti, claims.expires_at_ms)
+            .await?;
         Ok(VerifiedPluginStaff {
             reauthentication_proof,
             tenant_id: (!state.tenant_id.is_empty()).then(|| state.tenant_id.clone()),
@@ -941,7 +964,7 @@ impl PluginRuntimeHost {
             expires_at_ms: claims.expires_at_ms,
             configuration: serde_json::from_slice(&state.configuration_json)
                 .map_err(|_| denied())?,
-            _admission: self.0.lifecycle.admit()?,
+            _admission: admission,
         })
     }
     /// The platform system ticket of a lifecycle callback (Core telling the plugin that the card
@@ -988,14 +1011,11 @@ impl PluginRuntimeHost {
         {
             return Err(projection_stale());
         }
-        let input: Option<Value> = body
-            .payload
-            .as_ref()
-            .and_then(|payload| serde_json::from_slice(&payload.value).ok());
-        let names_ticket_entity = input.as_ref().is_some_and(|input| {
-            input.get("entity").and_then(Value::as_str) == Some(claims.entity.as_str())
-                && input.get("reason").and_then(Value::as_str) == Some(claims.reason.as_str())
-        });
+        let input = replay::input(body)?;
+        claims.matches_input(&input).map_err(|_| denied())?;
+        let names_ticket_entity = input.get("entity").and_then(Value::as_str)
+            == Some(claims.entity.as_str())
+            && input.get("reason").and_then(Value::as_str) == Some(claims.reason.as_str());
         if claims.operation != body.operation
             || claims.request_id != body.request_id
             || !self.0.lifecycle_operations.contains(&claims.operation)
@@ -1023,6 +1043,9 @@ impl PluginRuntimeHost {
         {
             return Err(projection_stale());
         }
+        let admission = self.0.lifecycle.admit()?;
+        self.register_ticket(&claims.request_id, &claims.jti, claims.expires_at_ms)
+            .await?;
         Ok(VerifiedPluginSystem {
             app_id: claims.app_id,
             operation: claims.operation,
@@ -1034,7 +1057,7 @@ impl PluginRuntimeHost {
             expires_at_ms: claims.expires_at_ms,
             configuration: serde_json::from_slice(&state.configuration_json)
                 .map_err(|_| denied())?,
-            _admission: self.0.lifecycle.admit()?,
+            _admission: admission,
         })
     }
     /// The state must be exactly the one Core's ticket names. A ticket under a key this deployment

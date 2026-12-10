@@ -138,12 +138,13 @@ fn manifest() -> Vec<u8> {
         "capabilities": [{"id": PLUGIN, "operations": [
             {"id": "run", "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
              "permissionIds": ["example.admin.use"], "idempotent": true, "timeoutMs": 1000,
-             "hostCapabilities": ["im.plugin.entity_state.publish"]},
+             "hostCapabilities": ["im.plugin.entity_state.publish"], "http":{"method":"POST","path":"/runs"}},
             {"id": "list", "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
              "permissionIds": ["example.admin.manage"], "idempotent": true, "timeoutMs": 1000,
-             "mode": "query"},
+             "http":{"method":"GET","path":"/items","audience":"staff"}},
             {"id": "close", "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"},
-             "permissionIds": ["example.admin.manage"], "idempotent": true, "timeoutMs": 1000}
+             "permissionIds": ["example.admin.manage"], "idempotent": true, "timeoutMs": 1000,
+             "http":{"method":"POST","path":"/items/close","audience":"staff"}}
         ]}],
         "permissions": [
             {"id": "example.admin.use", "description": "Use", "dataScopes": ["im.plugin.entity_state.publish"], "riskLevel": "low"},
@@ -159,8 +160,8 @@ fn manifest() -> Vec<u8> {
                 {"id": "manage", "label": {"en-US": "Manage"}, "risk": "high", "defaultRoles": ["tenant_owner"]}
             ],
             "operations": [
-                {"id": "example.admin.list", "mode": "query", "permission": "read"},
-                {"id": "example.admin.close", "mode": "command", "permission": "manage",
+                {"id": "example.admin.list", "permission": "read"},
+                {"id": "example.admin.close", "permission": "manage",
                  "requiresReason": true, "auditTarget": "/id"}
             ],
             "pages": [{"id": "items", "kind": "list", "permission": "read", "document": {
@@ -292,6 +293,8 @@ impl Fixture {
             permission: permission.into(),
             operation: operation.into(),
             request_id: "r1".into(),
+            jti: test_jti(),
+            input_sha256: crate::protocol::invocation::input_sha256(&json!({})).unwrap(),
             reason: reason.map(str::to_owned),
             issued_at_ms: now,
             expires_at_ms: now + 1000,
@@ -325,6 +328,8 @@ impl Fixture {
             actor_id: "u1".into(),
             operation: operation.into(),
             request_id: "r1".into(),
+            jti: test_jti(),
+            input_sha256: crate::protocol::invocation::input_sha256(&json!({})).unwrap(),
             conversation_id: None,
             issued_at_ms: now,
             expires_at_ms: now + 1000,

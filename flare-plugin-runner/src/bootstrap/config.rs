@@ -42,6 +42,9 @@ pub struct PluginRunnerConfig {
     pub podman: String,
     pub bind_host: IpAddr,
     pub advertise_host: String,
+    /// Pool CA certificate and PKCS#8 signing key, accessible only to the runner.
+    pub tls_ca_certificate_file: PathBuf,
+    pub tls_ca_private_key: Secret,
     /// First and last host port plugins are published on.
     pub port_range: [u16; 2],
     #[serde(default = "default_poll_seconds")]
@@ -125,6 +128,23 @@ impl Validate for PluginRunnerConfig {
         }
         if self.publishers.is_empty() {
             out.push("publishers", "at least one trusted publisher key");
+        }
+        if !self.tls_ca_certificate_file.is_absolute() {
+            out.push("tls_ca_certificate_file", "an absolute path");
+        }
+        if !self.tls_ca_private_key.reference().starts_with("file:/") {
+            out.push("tls_ca_private_key", "must reference an absolute file");
+        }
+        if self.advertise_host.parse::<IpAddr>().is_err()
+            && !self.advertise_host.split('.').all(|part| {
+                !part.is_empty()
+                    && part.len() <= 63
+                    && !part.starts_with('-')
+                    && !part.ends_with('-')
+                    && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            })
+        {
+            out.push("advertise_host", "must be a DNS name or an IP address");
         }
         if !self.data_dir.is_absolute() {
             out.push("data_dir", "an absolute path");

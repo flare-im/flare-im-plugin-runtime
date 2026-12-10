@@ -16,7 +16,8 @@ readme = "README.md"
 [dependencies]
 flare-im-core-protocol-grpc = { version = "1.0.0", path = "../../flare-im-core-protocol-grpc" }
 flare-im-server-runtime = { version = "1.0.0", path = "../../flare-im-server-runtime", features = ["grpc"] }
-tonic = "0.14"
+tonic = { version = "0.14", features = ["tls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tokio = { version = "1.40", features = ["time", "sync", "signal", "fs", "io-util"] }
 tracing = "0.1"
 thiserror = "2"

@@ -1,13 +1,16 @@
 //! The container engine as the `podman` command of the runner's own rootless user: no socket, no
 //! daemon, and every container hardened the same way.
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::process::{Output, Stdio};
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::process::Command;
 use tokio::time::{Instant, sleep, timeout};
+use tonic::transport::{Certificate, ClientTlsConfig, Endpoint};
+
+use flare_im_core_protocol_grpc::capability::{
+    PluginRuntimeInspectRequest, plugin_runtime_service_client::PluginRuntimeServiceClient,
+};
 
 use crate::domain::ports::{ContainerEngine, ContainerSpec, Exit};
 use crate::error::{Result, RunnerError};
@@ -20,16 +23,47 @@ const COMMAND_LIMIT: Duration = Duration::from_secs(90);
 const READY_LIMIT: Duration = Duration::from_secs(60);
 const STOP_GRACE_SECONDS: u32 = 40;
 const OUTPUT_TAIL: usize = 1500;
-/// The HTTP/2 client preface and an empty SETTINGS frame.
-const H2_PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00";
-
 pub struct PodmanEngine {
     program: String,
+    tls: ClientTlsConfig,
 }
 
 impl PodmanEngine {
-    pub fn new(program: String) -> Self {
-        Self { program }
+    pub fn new(program: String, ca_pem: String, advertise_host: String) -> Self {
+        // Feature unification can enable more than one rustls provider in this process.
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            #[allow(deprecated, reason = "uses tonic’s configured ring TLS backend")]
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        }
+        Self {
+            program,
+            tls: ClientTlsConfig::new()
+                .ca_certificate(Certificate::from_pem(ca_pem))
+                .domain_name(advertise_host),
+        }
+    }
+
+    async fn serves_plugin(&self, address: SocketAddr) -> bool {
+        let probe_ip = match address.ip() {
+            IpAddr::V4(ip) if ip.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+            IpAddr::V6(ip) if ip.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
+            ip => ip,
+        };
+        let address = SocketAddr::new(probe_ip, address.port());
+        let probe = async {
+            let endpoint = Endpoint::from_shared(format!("https://{address}")).ok()?;
+            let channel = endpoint
+                .tls_config(self.tls.clone())
+                .ok()?
+                .connect()
+                .await
+                .ok()?;
+            PluginRuntimeServiceClient::new(channel)
+                .inspect(PluginRuntimeInspectRequest {})
+                .await
+                .ok()
+        };
+        matches!(timeout(Duration::from_secs(2), probe).await, Ok(Some(_)))
     }
 
     async fn podman(&self, args: &[String], limit: Duration) -> Result<Output> {
@@ -139,19 +173,6 @@ fn run_args(spec: &ContainerSpec, detach: bool) -> Vec<String> {
     args
 }
 
-/// True once a gRPC server answers the HTTP/2 preface behind `address`. A bare connect is not
-/// enough: rootless port forwarding accepts before the program inside listens.
-async fn serves_http2(address: SocketAddr) -> bool {
-    let attempt = async {
-        let mut stream = TcpStream::connect(address).await.ok()?;
-        stream.write_all(H2_PREFACE).await.ok()?;
-        let mut header = [0u8; 9];
-        stream.read_exact(&mut header).await.ok()?;
-        (header[3] == 0x04).then_some(())
-    };
-    matches!(timeout(Duration::from_secs(2), attempt).await, Ok(Some(())))
-}
-
 impl ContainerEngine for PodmanEngine {
     async fn run(&self, spec: &ContainerSpec) -> Result<Exit> {
         let finished = self.podman(&run_args(spec, false), MIGRATION_LIMIT).await;
@@ -173,7 +194,7 @@ impl ContainerEngine for PodmanEngine {
         self.checked(&run_args(spec, true)).await?;
         let deadline = Instant::now() + READY_LIMIT;
         loop {
-            if serves_http2(ready).await {
+            if self.serves_plugin(ready).await {
                 return Ok(());
             }
             if !self.running(&spec.name).await? {
@@ -258,22 +279,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn ready_means_the_program_answers_http2() {
+    async fn a_bare_tcp_listener_is_not_ready() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            let (mut answering, _) = listener.accept().await.unwrap();
-            let mut preface = [0u8; H2_PREFACE.len()];
-            answering.read_exact(&mut preface).await.unwrap();
-            answering
-                .write_all(&[0, 0, 0, 4, 0, 0, 0, 0, 0])
+        let mut params = rcgen::CertificateParams::default();
+        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        let key = rcgen::KeyPair::generate().unwrap();
+        let ca = params.self_signed(&key).unwrap();
+        let engine = PodmanEngine::new("podman".into(), ca.pem(), "127.0.0.1".into());
+        let closing = tokio::spawn(async move {
+            let (socket, _) = timeout(Duration::from_secs(3), listener.accept())
                 .await
+                .unwrap()
                 .unwrap();
-            // A forwarder with nothing behind it accepts and closes.
-            let (closing, _) = listener.accept().await.unwrap();
-            drop(closing);
+            drop(socket);
         });
-        assert!(serves_http2(address).await);
-        assert!(!serves_http2(address).await);
+        assert!(!engine.serves_plugin(address).await);
+        closing.await.unwrap();
     }
 }

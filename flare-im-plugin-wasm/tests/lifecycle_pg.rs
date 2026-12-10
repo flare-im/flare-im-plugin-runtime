@@ -10,13 +10,18 @@ use flare_im_core_protocol_grpc::capability::{
 use flare_im_plugin_runtime::{PluginRuntimeHost, state_store::PostgresAppStateStore};
 use flare_im_plugin_runtime_wasm::{ABI_VERSION, WasmSandbox, service::WasmPluginService};
 use flare_im_plugin_sdk_protocol::{
-    invocation::{PLUGIN_CALL_HEADER, PluginCallClaims, PluginCallSigner, PluginCallVerifier},
+    invocation::{
+        PLUGIN_CALL_HEADER, PluginCallClaims, PluginCallSigner, PluginCallVerifier, input_sha256,
+    },
     runtime::{PluginDeployment, configuration_digest, digest_bytes},
     signature::PublisherTrustStore,
 };
 use serde_json::{Value, json};
 use std::{
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tonic::{Request, Status, transport::Channel};
@@ -31,6 +36,7 @@ struct Fixture {
     manifest: flare_im_plugin_sdk_protocol::signature::VerifiedManifest,
     sandbox: Arc<WasmSandbox>,
     calls: PluginCallSigner,
+    ticket_sequence: AtomicU64,
 }
 impl Fixture {
     fn new() -> Self {
@@ -40,7 +46,7 @@ impl Fixture {
             (func (export "flare_validate") (param i32 i32) (result i32) i32.const 0)
             (func (export "flare_call") (param $p i32) (param $n i32) (result i64)
                 (i64.or (i64.shl (i64.extend_i32_u (local.get $p)) (i64.const 32)) (i64.extend_i32_u (local.get $n)))))"#).unwrap();
-        let raw = serde_json::to_vec(&json!({"manifestVersion":1,"pluginId":"fixture.wasm","version":"1.0.0","apiVersion":"1.0","displayName":"WASM lifecycle fixture","publisher":{"publisherId":"fixture","displayName":"Fixture"},"runtime":{"kind":"wasm","abiVersion":ABI_VERSION,"maxMemoryPages":2,"maxFuel":100000},"capabilities":[{"id":"fixture.wasm","operations":[{"id":"run","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":[],"timeoutMs":2000,"idempotent":true}]}],"permissions":[],"features":[{"id":"run","label":{"en-US":"Run"},"gates":{"operations":["fixture.wasm.run"]}}],"artifact":{"digest":digest_bytes(&bytes)}})).unwrap();
+        let raw = serde_json::to_vec(&json!({"manifestVersion":1,"pluginId":"fixture.wasm","version":"1.0.0","apiVersion":"1.0","displayName":"WASM lifecycle fixture","publisher":{"publisherId":"fixture","displayName":"Fixture"},"runtime":{"kind":"wasm","abiVersion":ABI_VERSION,"maxMemoryPages":2,"maxFuel":100000},"capabilities":[{"id":"fixture.wasm","operations":[{"id":"run","http":{"method":"POST","path":"/run"},"inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":[],"timeoutMs":2000,"idempotent":true}]}],"permissions":[],"features":[{"id":"run","label":{"en-US":"Run"},"gates":{"operations":["fixture.wasm.run"]}}],"artifact":{"digest":digest_bytes(&bytes)}})).unwrap();
         let publisher = SigningKey::from_bytes(&[81; 32]);
         let mut trust = PublisherTrustStore::default();
         trust
@@ -62,6 +68,7 @@ impl Fixture {
             manifest,
             sandbox,
             calls: PluginCallSigner::new("wasm-fixture".into(), [83; 32]).unwrap(),
+            ticket_sequence: AtomicU64::new(0),
         }
     }
     fn host(&self, pool: sqlx::PgPool) -> PluginRuntimeHost {
@@ -122,6 +129,8 @@ impl Fixture {
     fn call(&self, app: &str, revision: u64) -> Request<GenericRequest> {
         let state = self.state(app, revision, true);
         let time = now();
+        let input = json!({"hello": "wasm"});
+        let sequence = self.ticket_sequence.fetch_add(1, Ordering::Relaxed);
         let claims = PluginCallClaims {
             app_id: app.into(),
             plugin_id: "fixture.wasm".into(),
@@ -134,6 +143,8 @@ impl Fixture {
             actor_id: format!("user-{app}"),
             operation: "fixture.wasm.run".into(),
             request_id: format!("req-{app}-{revision}"),
+            jti: format!("wasm-fixture-{sequence}"),
+            input_sha256: input_sha256(&input).unwrap(),
             conversation_id: Some("conversation-1".into()),
             issued_at_ms: time,
             expires_at_ms: time + 10000,
@@ -143,7 +154,7 @@ impl Fixture {
             request_id: claims.request_id.clone(),
             payload: Some(prost_types::Any {
                 type_url: "json".into(),
-                value: br#"{"hello":"wasm"}"#.to_vec(),
+                value: serde_json::to_vec(&input).unwrap(),
             }),
             ..Default::default()
         });

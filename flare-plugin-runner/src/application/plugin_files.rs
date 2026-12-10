@@ -7,7 +7,8 @@ use toml::{Table, Value};
 
 use super::RunnerSettings;
 use crate::domain::ports::{
-    ContainerSpec, DeploymentPaths, Files, LoadedProfile, PluginDatabase, PluginObjects, Release,
+    ContainerSpec, DeploymentPaths, Files, LoadedProfile, PluginDatabase, PluginObjects,
+    PluginTlsIdentity, Release,
 };
 use crate::domain::profile::{PROFILE_DIR, Publish};
 use crate::domain::{
@@ -62,6 +63,10 @@ pub(super) struct Provided<'a> {
     pub publish_more: Vec<Publish>,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "render one deployment from its provisioned resources"
+)]
 pub(super) fn serve_files(
     settings: &RunnerSettings,
     names: &PluginNames,
@@ -70,6 +75,7 @@ pub(super) fn serve_files(
     database: &PluginDatabase,
     signing_seed: String,
     provided: &Provided<'_>,
+    tls: PluginTlsIdentity,
 ) -> Result<Files> {
     let mut product = vec![
         (
@@ -84,6 +90,16 @@ pub(super) fn serve_files(
         (
             "grpc_authority",
             Value::String(placement.grpc_authority(&settings.advertise_host)),
+        ),
+        (
+            "tls",
+            table([
+                (
+                    "certificate_file",
+                    Value::String(format!("{CONFIG_DIR}/listener_certificate.pem")),
+                ),
+                ("private_key", secret("listener_key.pem")),
+            ]),
         ),
         ("call_public_keys", secret("call_public_keys")),
         ("state_database_url", secret("state_database_url")),
@@ -149,6 +165,8 @@ pub(super) fn serve_files(
     root.insert("services".into(), Value::Table(services));
     files.extend([
         ("config.toml", render(root)),
+        ("listener_certificate.pem", tls.certificate),
+        ("listener_key.pem", tls.private_key),
         ("manifest_signature", release.signature.clone().into_bytes()),
         (
             "publisher_public_key",
@@ -272,6 +290,8 @@ mod tests {
             plugin_version: "1.0.0".into(),
             port: 17901,
             runtime_public_key: "pub".into(),
+            tls_renew_after_unix: i64::MAX,
+            tls_host: None,
         };
         let release = Release {
             manifest_json: b"{}".to_vec(),
@@ -293,12 +313,25 @@ mod tests {
             &database,
             "seed".into(),
             &provided,
+            PluginTlsIdentity {
+                certificate: b"certificate".to_vec(),
+                private_key: b"private".to_vec(),
+                renew_after_unix: 1,
+            },
         )
         .unwrap();
         let config: Table = toml::from_str(std::str::from_utf8(&files[0].1).unwrap()).unwrap();
         assert_eq!(
             config["product"]["grpc_authority"].as_str(),
-            Some("http://flare-plugin-relay:17901")
+            Some("https://flare-plugin-relay:17901")
+        );
+        assert_eq!(
+            config["product"]["tls"]["private_key"].as_str(),
+            Some("file:/etc/flare/listener_key.pem")
+        );
+        assert_eq!(
+            config["product"]["tls"]["certificate_file"].as_str(),
+            Some("/etc/flare/listener_certificate.pem")
         );
         assert_eq!(
             config["product"]["runtime_credential"]["key_id"].as_str(),

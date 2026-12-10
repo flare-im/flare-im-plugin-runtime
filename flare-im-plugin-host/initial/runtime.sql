@@ -1,5 +1,5 @@
 -- Provision explicitly with the plugin deployment's own database owner.
--- Runtime credentials need SELECT/INSERT/UPDATE only; never DELETE or DDL.
+-- The application projection grants SELECT/INSERT/UPDATE to the runtime role.
 CREATE TABLE plugin_runtime_apps (
     deployment_id text NOT NULL CHECK (length(deployment_id) BETWEEN 1 AND 128),
     app_id text NOT NULL CHECK (app_id ~ '^[a-zA-Z0-9_-]{1,32}$'),
@@ -17,3 +17,11 @@ CREATE TABLE plugin_runtime_apps (
     PRIMARY KEY (deployment_id, app_id, grant_id)
 );
 -- Keep expired rows: they are the durable revision tombstones.
+
+CREATE TABLE invocation_tickets (
+    request_id text NOT NULL,
+    jti text NOT NULL,
+    expires_at_ms bigint NOT NULL,
+    PRIMARY KEY (request_id, jti)
+);
+CREATE INDEX idx_invocation_tickets_expires ON invocation_tickets (expires_at_ms);

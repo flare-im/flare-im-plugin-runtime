@@ -19,9 +19,9 @@ fn operation(id: &str) -> Value {
            "permissionIds": ["example.life.use"], "idempotent": true, "timeoutMs": 1000})
 }
 
-fn query(id: &str) -> Value {
+fn route(id: &str, binding: Value) -> Value {
     let mut operation = operation(id);
-    operation["mode"] = json!("query");
+    operation["http"] = binding;
     operation
 }
 
@@ -30,7 +30,10 @@ fn manifest() -> Vec<u8> {
         "manifestVersion": 1, "pluginId": PLUGIN, "version": "1.0.0", "apiVersion": "1.0",
         "displayName": "Life", "publisher": {"publisherId": "test", "displayName": "Test"},
         "runtime": {"kind": "grpc", "service": "example.life.v1.PluginService", "protocol": "flare.capability.v1"},
-        "capabilities": [{"id": PLUGIN, "operations": [operation("vote"), operation("unbound"), query("list")]}],
+        "capabilities": [{"id": PLUGIN, "operations": [
+            route("vote", json!({"method":"POST","path":"/votes"})), operation("unbound"),
+            route("list", json!({"method":"GET","path":"/votes","audience":"staff"}))
+        ]}],
         "permissions": [{"id": "example.life.use", "description": "Use", "dataScopes": [], "riskLevel": "low"}],
         "features": [{"id": "vote", "label": {"en-US": "Vote"}, "gates": {"operations": ["example.life.vote"]}}],
         "clientExtensions": {"platforms": ["web"], "nativeCapabilities": [], "contributions": [
@@ -45,7 +48,7 @@ fn manifest() -> Vec<u8> {
         "admin": {
             "contractVersion": 1,
             "permissions": [{"id": "read", "label": {"en-US": "View"}, "risk": "low"}],
-            "operations": [{"id": "example.life.list", "mode": "query", "permission": "read"}]
+            "operations": [{"id": "example.life.list", "permission": "read"}]
         },
         "artifact": {"digest": format!("sha256:{}", "a".repeat(64))}
     }))
@@ -157,13 +160,18 @@ impl Fixture {
             entity: entity.into(),
             reason: "recalled".into(),
             request_id: "lifecycle-7".into(),
+            jti: test_jti(),
+            input_sha256: crate::protocol::invocation::input_sha256(&unbound_input()).unwrap(),
             issued_at_ms: now,
             expires_at_ms: now + 1000,
         }
     }
 
     fn system(&self, operation: &str, input: &Value, revision: u64) -> Request<GenericRequest> {
-        let claims = self.system_claims(operation, "poll-1", revision);
+        let claims = PluginSystemCallClaims {
+            input_sha256: crate::protocol::invocation::input_sha256(input).unwrap(),
+            ..self.system_claims(operation, "poll-1", revision)
+        };
         Self::request(
             operation,
             input,
@@ -185,6 +193,8 @@ impl Fixture {
             actor_id: "u1".into(),
             operation: operation.into(),
             request_id: "lifecycle-7".into(),
+            jti: test_jti(),
+            input_sha256: crate::protocol::invocation::input_sha256(input).unwrap(),
             conversation_id: None,
             issued_at_ms: now,
             expires_at_ms: now + 1000,
@@ -209,6 +219,8 @@ impl Fixture {
             permission: plugin_permission(PLUGIN, "read").unwrap(),
             operation: operation.into(),
             request_id: "lifecycle-7".into(),
+            jti: test_jti(),
+            input_sha256: crate::protocol::invocation::input_sha256(input).unwrap(),
             reason: None,
             issued_at_ms: now,
             expires_at_ms: now + 1000,

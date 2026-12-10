@@ -2,6 +2,7 @@
 //! drop what is no longer assigned, and tell Core each phase once.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::application::RunnerSettings;
@@ -9,7 +10,8 @@ use crate::application::plugin_files::{
     Provided, migrate_files, migration_spec, runtime_key, serve_files, serve_spec,
 };
 use crate::domain::ports::{
-    ContainerEngine, CoreRunner, DatabaseProvisioner, DeploymentStore, ObjectStorage, PackageSource,
+    ContainerEngine, CoreRunner, DatabaseProvisioner, DeploymentStore, ObjectStorage,
+    PackageSource, PluginTlsIssuer,
 };
 use crate::domain::{
     Assignment, CONTAINER_PORT, Phase, Placement, PluginNames, Report, Step, container_name,
@@ -25,6 +27,7 @@ pub struct RunnerCommandHandler<C, P, D, O, E, S> {
     engine: E,
     store: S,
     settings: RunnerSettings,
+    tls_issuer: Arc<dyn PluginTlsIssuer>,
     /// The phase last reported per deployment, so each is sent once; empty after a restart, so
     /// Core hears the current facts again.
     reported: HashMap<String, Report>,
@@ -40,6 +43,10 @@ where
     E: ContainerEngine,
     S: DeploymentStore,
 {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "explicit runner ports are wired at bootstrap"
+    )]
     pub fn new(
         core: C,
         packages: P,
@@ -48,6 +55,7 @@ where
         engine: E,
         store: S,
         settings: RunnerSettings,
+        tls_issuer: Arc<dyn PluginTlsIssuer>,
     ) -> Self {
         Self {
             core,
@@ -57,6 +65,7 @@ where
             engine,
             store,
             settings,
+            tls_issuer,
             reported: HashMap::new(),
             retry_at: HashMap::new(),
         }
@@ -112,6 +121,8 @@ where
         }
         if let Some(placement) = placed
             && placement.plugin_version == assignment.plugin_version
+            && placement.tls_host.as_deref() == Some(self.settings.advertise_host.as_str())
+            && placement.tls_renew_after_unix > time::OffsetDateTime::now_utc().unix_timestamp()
             && self
                 .engine
                 .running(&container_name(&id))
@@ -214,12 +225,15 @@ where
             }
         };
         let (seed, public) = runtime_key()?;
+        let tls = self.tls_issuer.issue(&self.settings.advertise_host)?;
         let placement = Placement {
             deployment_id: id.to_owned(),
             plugin_id: assignment.plugin_id.clone(),
             plugin_version: assignment.plugin_version.clone(),
             port,
             runtime_public_key: public,
+            tls_renew_after_unix: tls.renew_after_unix,
+            tls_host: Some(self.settings.advertise_host.clone()),
         };
         self.store
             .write(
@@ -232,17 +246,23 @@ where
                     &database,
                     seed,
                     &provided,
+                    tls,
                 )?,
             )
             .await?;
-        self.store.save(&placement).await?;
         self.engine.remove(&container_name(id)).await?;
-        self.engine
+        let started = self
+            .engine
             .start(
                 &serve_spec(&self.settings, &placement, &paths, &provided),
                 SocketAddr::new(self.settings.bind_host, port),
             )
-            .await?;
+            .await;
+        if let Err(error) = started {
+            self.engine.remove(&container_name(id)).await?;
+            return Err(error);
+        }
+        self.store.save(&placement).await?;
         Ok(placement)
     }
 

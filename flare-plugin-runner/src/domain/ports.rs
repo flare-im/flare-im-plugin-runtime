@@ -125,6 +125,17 @@ pub struct DeploymentPaths {
 /// Files the runner writes into one of a deployment's directories, by name; written owner-only.
 pub type Files = Vec<(&'static str, Vec<u8>)>;
 
+/// A fresh listener identity for one start. The CA's key stays with the issuer.
+pub struct PluginTlsIdentity {
+    pub certificate: Vec<u8>,
+    pub private_key: Vec<u8>,
+    pub renew_after_unix: i64,
+}
+
+pub trait PluginTlsIssuer: Send + Sync {
+    fn issue(&self, host: &str) -> Result<PluginTlsIdentity>;
+}
+
 pub trait DeploymentStore: Send + Sync {
     fn paths(&self, deployment_id: &str) -> DeploymentPaths;
     fn placements(&self) -> impl Future<Output = Result<Vec<Placement>>> + Send;

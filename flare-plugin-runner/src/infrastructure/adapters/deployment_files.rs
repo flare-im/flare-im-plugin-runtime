@@ -211,6 +211,8 @@ mod tests {
             plugin_version: "1.0.0".into(),
             port: 17900,
             runtime_public_key: "pub".into(),
+            tls_renew_after_unix: i64::MAX,
+            tls_host: None,
         };
         let paths = store.paths("poll-1");
         store

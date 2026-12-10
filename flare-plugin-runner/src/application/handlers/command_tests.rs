@@ -164,6 +164,18 @@ fn assignment(id: &str, desired: Desired) -> Assignment {
     }
 }
 
+struct TestTlsIssuer;
+
+impl crate::domain::ports::PluginTlsIssuer for TestTlsIssuer {
+    fn issue(&self, _: &str) -> Result<crate::domain::ports::PluginTlsIdentity> {
+        Ok(crate::domain::ports::PluginTlsIdentity {
+            certificate: vec![],
+            private_key: vec![],
+            renew_after_unix: i64::MAX,
+        })
+    }
+}
+
 fn runner(world: &World) -> RunnerCommandHandler<World, World, World, World, World, World> {
     RunnerCommandHandler::new(
         world.clone(),
@@ -186,6 +198,7 @@ fn runner(world: &World) -> RunnerCommandHandler<World, World, World, World, Wor
                 region: "us-east-1".into(),
             }),
         },
+        std::sync::Arc::new(TestTlsIssuer),
     )
 }
 
@@ -223,7 +236,7 @@ async fn an_assigned_deployment_is_migrated_started_and_reported_once() {
     let running = world.reports.lock().unwrap().last().cloned().unwrap();
     assert_eq!(
         running.grpc_authority.as_deref(),
-        Some("http://relay:17900")
+        Some("https://relay:17900")
     );
     assert!(running.runtime_public_key.is_some());
     assert_eq!(
@@ -345,7 +358,7 @@ async fn a_profile_brings_its_bucket_volume_secrets_and_ports() {
     let running = world.reports.lock().unwrap().last().cloned().unwrap();
     assert_eq!(
         running.grpc_authority.as_deref(),
-        Some("http://relay:17901"),
+        Some("https://relay:17901"),
         "the pinned port, not the lowest free one"
     );
     let spec = world.started.lock().unwrap()[0].clone();

@@ -96,11 +96,18 @@ pub struct Placement {
     pub plugin_version: String,
     pub port: u16,
     pub runtime_public_key: String,
+    #[serde(default)]
+    pub tls_renew_after_unix: i64,
+    #[serde(default)]
+    pub tls_host: Option<String>,
 }
 
 impl Placement {
     pub fn grpc_authority(&self, advertise_host: &str) -> String {
-        format!("http://{advertise_host}:{}", self.port)
+        match advertise_host.parse::<std::net::Ipv6Addr>() {
+            Ok(ip) => format!("https://[{ip}]:{}", self.port),
+            Err(_) => format!("https://{advertise_host}:{}", self.port),
+        }
     }
 
     pub fn running(&self, advertise_host: &str) -> Report {
@@ -252,6 +259,8 @@ mod tests {
             plugin_version: "1.0.0".into(),
             port,
             runtime_public_key: "k".into(),
+            tls_renew_after_unix: i64::MAX,
+            tls_host: None,
         }
     }
 
@@ -327,7 +336,7 @@ mod tests {
             serde_json::json!({
                 "deploymentId": "a",
                 "phase": "running",
-                "grpcAuthority": "http://relay:17901",
+                "grpcAuthority": "https://relay:17901",
                 "runtimePublicKey": "k"
             })
         );

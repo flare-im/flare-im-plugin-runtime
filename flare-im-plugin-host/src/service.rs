@@ -226,6 +226,9 @@ impl PluginServiceRouter {
                             actor_id: event.actor_id,
                             operation: event.operation,
                             request_id: event.event_id,
+                            // Event-origin tickets have their own domain and payload checks.
+                            jti: String::new(),
+                            input_sha256: String::new(),
                             conversation_id: Some(event.conversation_id),
                             issued_at_ms: event.issued_at_ms,
                             expires_at_ms: event.expires_at_ms,

@@ -27,7 +27,22 @@ where
     B: FnOnce(tokio::sync::oneshot::Receiver<()>) -> F,
     F: std::future::Future<Output = Result<(), tonic::transport::Error>>,
 {
-    supervise(host.lifecycle(), deadline, build, shutdown_signal()).await
+    let prune = async {
+        let mut interval = tokio::time::interval(Duration::from_secs(15));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            if let Ok(_work) = host.admit_work()
+                && let Err(error) = host.prune_invocation_tickets().await
+            {
+                tracing::warn!(code = ?error.code(), "could not prune expired invocation tickets");
+            }
+        }
+    };
+    tokio::select! {
+        result = supervise(host.lifecycle(), deadline, build, shutdown_signal()) => result,
+        () = prune => unreachable!("ticket cleanup runs until the listener stops"),
+    }
 }
 
 async fn supervise<B, F, S>(

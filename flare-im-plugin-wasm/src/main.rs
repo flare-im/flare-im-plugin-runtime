@@ -46,6 +46,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if handle_config_flags(&tree) == Flow::Exit {
         return Ok(());
     }
+    let address = section
+        .listen
+        .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 7903)));
+    let (grpc_server, address) = settings.grpc_listener(address).await?.into_parts();
     let (host, sandbox) = PluginRuntimeHost::from_settings_with(&settings, |manifest| {
         let sandbox = Arc::new(WasmSandbox::from_file(manifest, &section.module)?);
         let validator = sandbox.clone();
@@ -62,12 +66,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => None,
     };
     let service = WasmPluginService::new(host.clone(), sandbox, resources)?;
-    let address = section
-        .listen
-        .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 7903)));
     let control = host.clone();
     serve_bounded(host, Duration::from_secs(30), move |stop| async move {
-        tonic::transport::Server::builder()
+        grpc_server
             .timeout(Duration::from_secs(30))
             .add_service(PluginRuntimeServiceServer::new(control))
             .add_service(

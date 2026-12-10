@@ -4,9 +4,9 @@ use flare_im_core_protocol_grpc::capability::PluginAppState;
 use sqlx::{PgPool, Row, postgres::PgPoolOptions};
 use tonic::Status;
 
-/// DDL of the shared app state table, for the deployment's schema owner.
+/// DDL of shared application state and invocation tickets, for the deployment's schema owner.
 pub const RUNTIME_SQL: &str = include_str!("../initial/runtime.sql");
-/// Least privileges of the runtime role on that table; psql variable
+/// Least privileges of the runtime role on these tables. The psql variable
 /// `runtime_role` (`:"runtime_role"`) names the role.
 pub const RUNTIME_GRANTS_SQL: &str = include_str!("../initial/grants.sql");
 
@@ -29,6 +29,13 @@ pub trait AppStateStore: Send + Sync {
     ) -> Result<Option<PluginAppState>, Status>;
     async fn apply(&self, state: PluginAppState) -> Result<(), Status>;
     async fn healthy(&self) -> Result<(), Status>;
+    async fn register_ticket(
+        &self,
+        request_id: &str,
+        jti: &str,
+        expires_at_ms: i64,
+    ) -> Result<bool, Status>;
+    async fn prune_tickets(&self) -> Result<(), Status>;
 }
 
 pub struct PostgresAppStateStore(PgPool);
@@ -91,7 +98,11 @@ impl PostgresAppStateStore {
 }
 async fn check_schema(pool: &PgPool) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT deployment_id, app_id, tenant_id, grant_id, revision, manifest_digest, configuration_json, configuration_digest, enabled, valid_until_ms, approved_operations, permissions, data_scopes FROM plugin_runtime_apps LIMIT 0")
-        .execute(pool).await.map(|_|())
+        .execute(pool).await?;
+    sqlx::query("SELECT request_id, jti, expires_at_ms FROM invocation_tickets LIMIT 0")
+        .execute(pool)
+        .await
+        .map(|_| ())
 }
 #[tonic::async_trait]
 impl AppStateStore for PostgresAppStateStore {
@@ -181,6 +192,45 @@ impl AppStateStore for PostgresAppStateStore {
     async fn healthy(&self) -> Result<(), Status> {
         check_schema(&self.0).await.map_err(unavailable)
     }
+
+    async fn register_ticket(
+        &self,
+        request_id: &str,
+        jti: &str,
+        expires_at_ms: i64,
+    ) -> Result<bool, Status> {
+        sqlx::query_scalar(
+            "WITH inserted AS (
+                INSERT INTO invocation_tickets (request_id, jti, expires_at_ms)
+                SELECT $1, $2, $3 WHERE $3 > floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint
+                ON CONFLICT DO NOTHING RETURNING expires_at_ms
+            ) SELECT EXISTS (
+                SELECT 1 FROM inserted
+                WHERE expires_at_ms > floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint
+            )",
+        )
+            .bind(request_id)
+            .bind(jti)
+            .bind(expires_at_ms)
+            .fetch_one(&self.0)
+            .await
+            .map_err(unavailable)
+    }
+
+    async fn prune_tickets(&self) -> Result<(), Status> {
+        sqlx::query(
+            "WITH expired AS (
+                SELECT request_id, jti FROM invocation_tickets
+                WHERE expires_at_ms <= floor(extract(epoch FROM statement_timestamp()) * 1000)::bigint
+                ORDER BY expires_at_ms LIMIT 10000 FOR UPDATE SKIP LOCKED
+            ) DELETE FROM invocation_tickets t USING expired e
+              WHERE t.request_id = e.request_id AND t.jti = e.jti",
+        )
+            .execute(&self.0)
+            .await
+            .map_err(unavailable)?;
+        Ok(())
+    }
 }
 
 /// Deterministic fixture only. Production composition requires Postgres.
@@ -188,6 +238,7 @@ impl AppStateStore for PostgresAppStateStore {
 #[derive(Default)]
 pub(crate) struct MemoryStore(
     pub std::sync::RwLock<std::collections::BTreeMap<(String, String, String), PluginAppState>>,
+    std::sync::Mutex<std::collections::BTreeSet<(String, String)>>,
 );
 #[cfg(test)]
 #[tonic::async_trait]
@@ -267,6 +318,18 @@ impl AppStateStore for MemoryStore {
         Ok(())
     }
     async fn healthy(&self) -> Result<(), Status> {
+        Ok(())
+    }
+
+    async fn register_ticket(&self, request_id: &str, jti: &str, _: i64) -> Result<bool, Status> {
+        Ok(self
+            .1
+            .lock()
+            .unwrap()
+            .insert((request_id.into(), jti.into())))
+    }
+
+    async fn prune_tickets(&self) -> Result<(), Status> {
         Ok(())
     }
 }

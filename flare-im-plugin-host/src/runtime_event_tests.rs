@@ -20,7 +20,7 @@ async fn fixture() -> (
           {"pluginId":"plugin.example.catalog","versionRange":"^1"},
           {"pluginId":"plugin.example.archive","versionRange":"^1"}
       ],"optional":true}],
-      "capabilities":[{"id":"observer","operations":[{"id":"receive","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":["observe"],"hostCapabilities":["plugin.service.dispatch"],"idempotent":true,"timeoutMs":1000},{"id":"daily","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":["observe"],"idempotent":true,"timeoutMs":1000}]}],
+      "capabilities":[{"id":"observer","operations":[{"id":"receive","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":["observe"],"hostCapabilities":["plugin.service.dispatch"],"idempotent":true,"timeoutMs":1000},{"id":"daily","http":{"method":"GET","path":"/daily"},"inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":["observe"],"idempotent":true,"timeoutMs":1000}]}],
       "permissions":[{"id":"observe","description":"Messages","dataScopes":[MESSAGE_EVENTS_SCOPE,MESSAGE_BODY_SCOPE,"plugin.service.dispatch"],"riskLevel":"high"}],
       "eventSubscriptions":[{"eventType":MESSAGE_CREATED,"schemaVersion":1,"operation":"observer.receive","permissionIds":["observe"],"includeBody":true}],
       "features":[{"id":"observe","label":{"en-US":"Observe"},"gates":{"operations":["observer.receive"]}},{"id":"daily","label":{"en-US":"Daily"},"gates":{"operations":["observer.daily"]}}],

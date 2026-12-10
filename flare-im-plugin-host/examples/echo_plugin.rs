@@ -17,7 +17,7 @@ use flare_im_server_runtime::config::{
     ConfigArgs, ConfigTree, Flow, Product, ServiceEntry, ServiceSection, Validate,
     handle_config_flags,
 };
-use tonic::{Request, Response, Status, transport::Server};
+use tonic::{Request, Response, Status};
 
 /// 声明清单。**它就是边界** —— 不在这里的 operation，平台会在到达本进程前拒掉。
 const OPERATIONS: &[&str] = &["example.echo.say", "example.echo.upper"];
@@ -118,6 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listen = section
         .listen
         .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 7901)));
+    let (grpc_server, listen) = host.grpc_listener(listen).await?.into_parts();
     let runtime = PluginRuntimeHost::from_settings(
         &host,
         Arc::new(|config| {
@@ -138,7 +139,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         runtime.clone(),
         std::time::Duration::from_secs(30),
         |stop| {
-            Server::builder()
+            grpc_server
                 .timeout(std::time::Duration::from_secs(30))
                 .concurrency_limit_per_connection(64)
                 .max_concurrent_streams(Some(64))

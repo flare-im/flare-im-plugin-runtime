@@ -13,7 +13,16 @@ fn fixture() -> (PluginRuntimeHost, PluginCallSigner) {
 fn fixture_with_store(
     store: Arc<dyn crate::state_store::AppStateStore>,
 ) -> (PluginRuntimeHost, PluginCallSigner) {
-    let raw=serde_json::to_vec(&json!({"manifestVersion":1,"pluginId":"example.echo","version":"1.0.0","apiVersion":"1.0","displayName":"Echo","publisher":{"publisherId":"test","displayName":"Test"},"runtime":{"kind":"grpc","service":"example.echo.v1.PluginService","protocol":"flare.capability.v1"},"capabilities":[{"id":"example.echo","operations":[{"id":"run","inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":[],"idempotent":true,"timeoutMs":1000}]}],"permissions":[],"features":[{"id":"run","label":{"en-US":"Run"},"gates":{"operations":["example.echo.run"]}}],"artifact":{"digest":format!("sha256:{}","a".repeat(64))}})).unwrap();
+    fixture_with_manifest(store, |_| {})
+}
+
+fn fixture_with_manifest(
+    store: Arc<dyn crate::state_store::AppStateStore>,
+    edit_manifest: impl FnOnce(&mut serde_json::Value),
+) -> (PluginRuntimeHost, PluginCallSigner) {
+    let mut raw = json!({"manifestVersion":1,"pluginId":"example.echo","version":"1.0.0","apiVersion":"1.0","displayName":"Echo","publisher":{"publisherId":"test","displayName":"Test"},"runtime":{"kind":"grpc","service":"example.echo.v1.PluginService","protocol":"flare.capability.v1"},"capabilities":[{"id":"example.echo","operations":[{"id":"run","http":{"method":"POST","path":"/runs"},"inputSchema":{"type":"object"},"outputSchema":{"type":"object"},"permissionIds":[],"idempotent":true,"timeoutMs":1000}]}],"permissions":[],"features":[{"id":"run","label":{"en-US":"Run"},"gates":{"operations":["example.echo.run"]}}],"artifact":{"digest":format!("sha256:{}","a".repeat(64))}});
+    edit_manifest(&mut raw);
+    let raw = serde_json::to_vec(&raw).unwrap();
     let publisher = SigningKey::from_bytes(&[61; 32]);
     let mut trust = PublisherTrustStore::default();
     trust
@@ -178,6 +187,8 @@ fn invocation(
         actor_id: "u1".into(),
         operation: "example.echo.run".into(),
         request_id: "r1".into(),
+        jti: test_jti(),
+        input_sha256: crate::protocol::invocation::input_sha256(&json!({})).unwrap(),
         conversation_id: None,
         issued_at_ms: now,
         expires_at_ms: now + 1000,
@@ -193,6 +204,37 @@ fn invocation(
     );
     req
 }
+#[tokio::test]
+async fn workload_operations_require_the_dedicated_admission_path() {
+    let (host, calls) = fixture_with_manifest(
+        Arc::new(crate::state_store::MemoryStore::default()),
+        |manifest| {
+            let op = &mut manifest["capabilities"][0]["operations"][0];
+            op.as_object_mut().unwrap().remove("http");
+            manifest["features"] = json!([]);
+            manifest["workloadOperations"] = json!(["example.echo.run"]);
+        },
+    );
+    let operation = "example.echo.run";
+    let mut allowed = state(&host, 1, true);
+    allowed.approved_operations = vec![operation.into()];
+    host.apply_app(signed(&calls, allowed)).await.unwrap();
+
+    assert_eq!(
+        host.verify_call(&invocation(&host, &calls, 1)).await.err().map(|e| e.code()),
+        Some(tonic::Code::PermissionDenied),
+    );
+    let admitted = host.admit_workload_read("201", operation).await.unwrap();
+    assert_eq!(admitted.app_id, "201");
+    assert!(host.admit_workload_read("202", operation).await.is_err());
+
+    let (user_host, user_calls) = fixture();
+    let mut installed = state(&user_host, 1, true);
+    installed.approved_operations = vec![operation.into()];
+    user_host.apply_app(signed(&user_calls, installed)).await.unwrap();
+    assert!(user_host.admit_workload_read("201", operation).await.is_err());
+}
+
 #[tokio::test]
 async fn installation_configuration_enable_disable_and_stale_replay_are_fenced() {
     let memory = Arc::new(crate::state_store::MemoryStore::default());
@@ -348,6 +390,40 @@ async fn invocation_requires_dedicated_ticket_and_current_config_and_body_bindin
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn invocation_cannot_change_input_or_replay_across_replicas() {
+    let store = Arc::new(crate::state_store::MemoryStore::default());
+    let (host, calls) = fixture_with_store(store.clone());
+    let (replica, _) = fixture_with_store(store);
+    host.apply_app(signed(&calls, state(&host, 1, true)))
+        .await
+        .unwrap();
+    let original = invocation(&host, &calls, 1);
+    let mut tampered = invocation(&host, &calls, 1);
+    tampered.get_mut().payload = Some(prost_types::Any {
+        value: br#"{"changed":true}"#.to_vec(),
+        ..Default::default()
+    });
+    assert_eq!(
+        host.verify_call(&tampered).await.unwrap_err().code(),
+        tonic::Code::PermissionDenied
+    );
+    tampered.get_mut().payload = None;
+    assert!(
+        host.verify_call(&tampered).await.is_ok(),
+        "a changed body did not consume the ticket"
+    );
+    let (first, second) = tokio::join!(host.verify_call(&original), replica.verify_call(&original));
+    assert_eq!(usize::from(first.is_ok()) + usize::from(second.is_ok()), 1);
+    assert!(
+        replica
+            .verify_call(&invocation(&host, &calls, 1))
+            .await
+            .is_ok(),
+        "a new jti may reuse the request id"
+    );
+}
 #[tokio::test]
 async fn shared_replica_and_restart_preserve_fences_and_lease_expiry_denies_calls() {
     let memory = Arc::new(crate::state_store::MemoryStore::default());
@@ -358,6 +434,11 @@ async fn shared_replica_and_restart_preserve_fences_and_lease_expiry_denies_call
     let ticket = invocation(&host, &calls, 1);
     assert!(host.verify_call(&ticket).await.is_ok());
     let (fresh, _) = fixture_with_store(memory.clone());
+    assert_eq!(
+        fresh.verify_call(&ticket).await.unwrap_err().code(),
+        tonic::Code::PermissionDenied
+    );
+    let ticket = invocation(&fresh, &calls, 1);
     assert!(fresh.verify_call(&ticket).await.is_ok());
     fresh
         .apply_app(signed(&calls, state(&host, 2, false)))
@@ -465,7 +546,15 @@ async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() 
     a.apply_app(signed(&calls, state(&a, 1, true)))
         .await
         .unwrap();
-    let active = b.verify_call(&invocation(&b, &calls, 1)).await.unwrap();
+    let same_ticket = invocation(&a, &calls, 1);
+    let (one, two) = tokio::join!(a.verify_call(&same_ticket), b.verify_call(&same_ticket));
+    let active = match (one, two) {
+        (Ok(verified), Err(refused)) | (Err(refused), Ok(verified)) => {
+            assert_eq!(refused.code(), tonic::Code::PermissionDenied);
+            verified
+        }
+        outcome => panic!("one replica must reject the replay: {outcome:?}"),
+    };
     assert_eq!(active.configuration, json!({}));
     let old = state(&a, 1, true);
     let newer = state(&a, 3, false);
