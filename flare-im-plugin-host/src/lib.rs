@@ -15,6 +15,8 @@ pub mod runtime;
 pub mod service;
 pub mod settings;
 pub mod state_store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub use call_context::{
     VerifiedPluginStaff, VerifiedPluginSystem, VerifiedPluginUser, verify_staff_call,
     verify_system_call, verify_user_call,

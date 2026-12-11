@@ -32,7 +32,7 @@ From the repository root:
 cargo test --workspace
 ```
 
-The PostgreSQL tests are ignored by default. Run them with `-- --include-ignored --test-threads=1` and `FLARE_PLUGIN_TEST_DATABASE_URL` pointing at a database you own, named `flare_plugin_test_*` and commented `flare-plugin-owned/v1`, as the CI workflow does. The manual registry packaging check (`verify_registry`) requires the matching `flare-im-plugin-sdk-protocol` crate to be available on crates.io.
+The PostgreSQL tests are ignored by default. Run them with `-- --include-ignored` and `FLARE_PLUGIN_TEST_ADMIN_URL` set to an account that may create databases and roles (a disposable server, as in CI): each test creates a database of its own with `test_support::ScratchDatabase` (feature `test-support`) and drops it. The manual registry packaging check (`verify_registry`) requires the matching `flare-im-plugin-sdk-protocol` crate to be available on crates.io.
 
 ## License
 

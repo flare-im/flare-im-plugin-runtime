@@ -33,7 +33,7 @@ path 依赖指向同级检出，请在本仓旁边检出：
 cargo test --workspace
 ```
 
-PostgreSQL 测试默认忽略。和 CI 一样，用 `-- --include-ignored --test-threads=1` 运行，并让 `FLARE_PLUGIN_TEST_DATABASE_URL` 指向自己拥有、名为 `flare_plugin_test_*` 且注释为 `flare-plugin-owned/v1` 的数据库。手动验证 registry 打包（`verify_registry`）时，需要 crates.io 上存在对应版本的 `flare-im-plugin-sdk-protocol`。
+PostgreSQL 测试默认忽略。和 CI 一样，用 `-- --include-ignored` 运行，并让 `FLARE_PLUGIN_TEST_ADMIN_URL` 指向一个能建库建角色的账号（一次性的库服务器，如 CI）：每个用例用 `test_support::ScratchDatabase`（feature `test-support`）自建一个库、用完删除。手动验证 registry 打包（`verify_registry`）时，需要 crates.io 上存在对应版本的 `flare-im-plugin-sdk-protocol`。
 
 ## 许可
 

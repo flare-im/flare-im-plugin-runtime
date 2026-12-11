@@ -27,7 +27,7 @@ flare-plugin dev ./acme.poll --app 201 --url http://127.0.0.1:50051 \
 
 要满足三个条件，缺一个 Core 都拒绝：
 
-1. Capability 启动时设了 `FLARE_PLUGIN_DEV_MODE=1`。只有值为 `1` 才生效。发版构建和部署模板从不设它，发版监管进程也不继承。没有这个开关，已有的开发数据一律不生效。
+1. Capability 的配置打开了开发模式：`[services.capability.plugin]` 里 `development = true`，或覆盖变量 `FLARE_CORE__SERVICES__CAPABILITY__PLUGIN__DEVELOPMENT=true`。档位是 `production` 时 Capability 拒绝启动。发版构建和部署模板从不打开它。没有这个开关，已有的开发数据一律不生效。
 2. 这个应用被标记为开发用途。平台员工用 `core:plugins:platform:write` 调用 `PUT /api/v1/admin/platform/plugin-registry/dev-apps/{app_id}`，请求体 `{"development":true}`。写 `false` 同时删除这个应用的开发绑定。
 3. 这个版本号没有被正式版本占用，插件 ID 和 capability 命名空间不属于别的发布者或插件。
 

@@ -228,31 +228,12 @@ async fn invoke_channel(
 }
 
 #[tokio::test]
-#[ignore = "requires explicitly owned disposable plugin PostgreSQL fixture"]
+#[ignore = "PostgreSQL: flare-plugin test --pg"]
 async fn wasm_owned_postgres_signed_replicas_lifecycle_and_app_isolation() {
-    let url = std::env::var("FLARE_PLUGIN_TEST_DATABASE_URL").unwrap();
-    let admin = sqlx::PgPool::connect(&url).await.unwrap();
-    let owned:bool=sqlx::query_scalar("SELECT current_database() LIKE 'flare_plugin_test_%' AND shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')='flare-plugin-owned/v1'").fetch_one(&admin).await.unwrap();
-    assert!(owned, "refuse unowned fixture");
-    sqlx::query("CREATE SCHEMA wasm_lifecycle_test")
-        .execute(&admin)
+    let scratch = flare_im_plugin_runtime::test_support::ScratchDatabase::create()
         .await
         .unwrap();
-    let mut tx = admin.begin().await.unwrap();
-    sqlx::query("SET LOCAL search_path=wasm_lifecycle_test")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../flare-im-plugin-host/initial/runtime.sql"
-    ))
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-    let options: sqlx::postgres::PgConnectOptions = url.parse().unwrap();
-    let options = options.options([("search_path", "wasm_lifecycle_test")]);
-    let pool = sqlx::PgPool::connect_with(options).await.unwrap();
+    let pool = scratch.runtime_state("wasm_lifecycle_test").await.unwrap();
     let fixture = Fixture::new();
     let a_host = fixture.host(pool.clone());
     let b_host = fixture.host(pool.clone());
@@ -333,5 +314,5 @@ async fn wasm_owned_postgres_signed_replicas_lifecycle_and_app_isolation() {
     assert!(invoke(&restarted, fixture.call("201", 4)).await.is_ok());
     restarted.close().await;
     pool.close().await;
-    admin.close().await;
+    scratch.drop().await.unwrap();
 }

@@ -13,6 +13,10 @@ keywords = ["plugin", "grpc", "flare"]
 categories = ["api-bindings"]
 readme = "README.md"
 
+[features]
+# `test_support`: disposable PostgreSQL databases for the tests of crates built on this one.
+test-support = []
+
 [dependencies]
 flare-im-core-protocol-grpc = { version = "1.0.0", path = "../../flare-im-core-protocol-grpc" }
 flare-im-server-runtime = { version = "1.0.0", path = "../../flare-im-server-runtime", features = ["grpc"] }

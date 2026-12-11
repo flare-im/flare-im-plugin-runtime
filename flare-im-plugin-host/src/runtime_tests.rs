@@ -513,29 +513,22 @@ async fn drain_tracks_cloned_admission_and_cancellation() {
 }
 
 #[tokio::test]
-#[ignore = "requires explicitly owned FLARE_PLUGIN_TEST_DATABASE_URL"]
+#[ignore = "PostgreSQL: flare-plugin test --pg"]
 async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() {
     use crate::state_store::{AppStateStore, PostgresAppStateStore};
-    let url = std::env::var("FLARE_PLUGIN_TEST_DATABASE_URL").unwrap();
-    let pool = sqlx::PgPool::connect(&url).await.unwrap();
-    let owned:bool=sqlx::query_scalar("SELECT current_database() LIKE 'flare_plugin_test_%' AND shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')='flare-plugin-owned/v1'").fetch_one(&pool).await.unwrap();
-    assert!(owned, "refuse an unowned fixture");
-    sqlx::query("CREATE SCHEMA host_durability_test")
-        .execute(&pool)
+    let scratch = crate::test_support::ScratchDatabase::create()
         .await
         .unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SET LOCAL search_path=host_durability_test")
-        .execute(&mut *tx)
+    scratch
+        .runtime_state("host_durability_test")
         .await
-        .unwrap();
-    sqlx::raw_sql(include_str!("../initial/runtime.sql"))
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    let options: sqlx::postgres::PgConnectOptions = url.parse().unwrap();
-    let options = options.options([("search_path", "host_durability_test")]);
+        .unwrap()
+        .close()
+        .await;
+    let options = scratch
+        .options
+        .clone()
+        .options([("search_path", "host_durability_test")]);
     let store = Arc::new(PostgresAppStateStore::new(
         sqlx::PgPool::connect_with(options.clone()).await.unwrap(),
     ));
@@ -596,6 +589,8 @@ async fn postgres_replicas_restart_durable_tombstones_and_concurrent_revision() 
             .await
             .is_err()
     );
+    drop(restarted);
+    scratch.drop().await.unwrap();
 }
 
 #[tokio::test]

@@ -31,7 +31,6 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_PASSWORD: isolated-ci-only
-          POSTGRES_DB: flare_plugin_test_devkit
         ports:
           - 5432:5432
         options: >-
@@ -82,13 +81,11 @@ jobs:
       - name: clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: Test with an owned database
+      # 每个 PostgreSQL 用例自建一个库（test_support::ScratchDatabase），所以并行跑。
+      - name: Test with a disposable database per test
         env:
-          FLARE_PLUGIN_TEST_DATABASE_URL: postgres://postgres:isolated-ci-only@127.0.0.1:5432/flare_plugin_test_devkit
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d postgres             -c "COMMENT ON DATABASE flare_plugin_test_devkit IS 'flare-plugin-owned/v1'"
-          cargo test --locked --workspace --all-targets -- --include-ignored --test-threads=1
+          FLARE_PLUGIN_TEST_ADMIN_URL: postgres://postgres:isolated-ci-only@127.0.0.1:5432/postgres
+        run: cargo test --locked --workspace --all-targets -- --include-ignored
 
       # 文档里的代码片段会被 rustdoc 当 doctest 编译。
       # 这是文档腐坏唯一的自动信号：API 改了名而文档没跟上，这里会红。
