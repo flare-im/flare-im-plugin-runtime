@@ -221,7 +221,10 @@ async fn workload_operations_require_the_dedicated_admission_path() {
     host.apply_app(signed(&calls, allowed)).await.unwrap();
 
     assert_eq!(
-        host.verify_call(&invocation(&host, &calls, 1)).await.err().map(|e| e.code()),
+        host.verify_call(&invocation(&host, &calls, 1))
+            .await
+            .err()
+            .map(|e| e.code()),
         Some(tonic::Code::PermissionDenied),
     );
     let admitted = host.admit_workload_read("201", operation).await.unwrap();
@@ -231,8 +234,16 @@ async fn workload_operations_require_the_dedicated_admission_path() {
     let (user_host, user_calls) = fixture();
     let mut installed = state(&user_host, 1, true);
     installed.approved_operations = vec![operation.into()];
-    user_host.apply_app(signed(&user_calls, installed)).await.unwrap();
-    assert!(user_host.admit_workload_read("201", operation).await.is_err());
+    user_host
+        .apply_app(signed(&user_calls, installed))
+        .await
+        .unwrap();
+    assert!(
+        user_host
+            .admit_workload_read("201", operation)
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
