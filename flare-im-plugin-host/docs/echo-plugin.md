@@ -20,6 +20,8 @@ The example reads its configuration tree, product `echo` with prefix `FLARE_PLUG
 | `product.publisher.public_key` (secret, default `env:FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY`) | Base64 raw 32-byte public key |
 | `product.deployment_id` (`FLARE_PLUGIN_ECHO__PRODUCT__DEPLOYMENT_ID`) | Operator-registered immutable deployment identity |
 | `product.grpc_authority` (`FLARE_PLUGIN_ECHO__PRODUCT__GRPC_AUTHORITY`) | Operator-registered shared service URL |
+| `product.tls` | For HTTPS deployments, set `certificate_file` and `ca_certificate_file` to absolute PEM paths and `private_key` to an absolute `file:` reference. The CA is the pool trust root for peer workload calls. |
+| `product.allow_insecure_local` | For local development, set to `true` and use an HTTP authority and listener on a loopback IP. |
 | `product.call_public_keys` (secret, default `env:FLARE_PLUGIN_CALL_PUBLIC_KEYS`) | JSON array of `{key_id, public_key_base64}`; Core's invocation keys, which also verify the system ticket of `PluginRuntimeService.ApplyApp` |
 | `product.state_database_url` (secret, default `env:FLARE_PLUGIN_RUNTIME_DATABASE_URL`) | PostgreSQL state store shared by replicas of this deployment; distinct least-privilege role |
 | `product.runtime_credential.key_id` (`FLARE_PLUGIN_ECHO__PRODUCT__RUNTIME_CREDENTIAL__KEY_ID`) | Optional, with the next one: key id of this deployment's runtime credential key |

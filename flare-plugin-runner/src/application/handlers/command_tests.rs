@@ -191,6 +191,7 @@ fn runner(world: &World) -> RunnerCommandHandler<World, World, World, World, Wor
             ports: 17900..=17901,
             bridge_url: None,
             call_public_keys: "[]".into(),
+            tls_ca_certificate: "pool CA PEM\n".into(),
             retry_after: Duration::from_secs(60),
             object_storage: Some(ObjectEndpoints {
                 endpoint: "http://relay:9000".into(),
@@ -250,7 +251,12 @@ async fn an_assigned_deployment_is_migrated_started_and_reported_once() {
     {
         let dirs = world.dirs.lock().unwrap();
         assert!(!dirs.contains_key(&PathBuf::from("/d/poll-1/migrate")));
-        assert!(dirs.contains_key(&PathBuf::from("/d/poll-1/serve")));
+        let files = &dirs[&PathBuf::from("/d/poll-1/serve")];
+        assert!(
+            files
+                .iter()
+                .any(|(name, bytes)| { *name == "pool_ca.pem" && bytes == b"pool CA PEM\n" })
+        );
     }
 
     runner.converge().await.unwrap();

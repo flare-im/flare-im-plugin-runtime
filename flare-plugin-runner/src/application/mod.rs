@@ -19,6 +19,8 @@ pub struct RunnerSettings {
     pub bridge_url: Option<String>,
     /// The public keys of the call tickets Core signs (JSON), given to every plugin.
     pub call_public_keys: String,
+    /// The public pool CA PEM shipped to every plugin for peer connections.
+    pub tls_ca_certificate: String,
     /// How long a failed deployment waits before the next attempt.
     pub retry_after: Duration,
     /// Object storage as plugins reach it, when this pool has one.

@@ -21,7 +21,7 @@ pub use call_context::{
 };
 pub use lifecycle::{RuntimeWork, ServeError, serve_bounded, shutdown_signal};
 pub use runtime::{PluginRuntimeHost, RuntimeWrite, app_state_request};
-pub use settings::{HostSettings, PluginGrpcListener};
+pub use settings::{HostSettings, PeerChannelError, PluginGrpcListener};
 
 /// 完整文档。
 ///

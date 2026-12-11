@@ -173,7 +173,7 @@ impl PluginRunnerConfig {
         Duration::from_secs(self.poll_seconds)
     }
 
-    pub fn settings(&self) -> RunnerSettings {
+    pub fn settings(&self, tls_ca_certificate: String) -> RunnerSettings {
         RunnerSettings {
             image: self.image.clone(),
             bind_host: self.bind_host,
@@ -181,6 +181,7 @@ impl PluginRunnerConfig {
             ports: self.port_range[0]..=self.port_range[1],
             bridge_url: self.bridge_url.clone(),
             call_public_keys: self.call_public_keys.clone(),
+            tls_ca_certificate,
             retry_after: Duration::from_secs(self.retry_seconds),
             object_storage: self.object_storage.as_ref().map(|store| ObjectEndpoints {
                 endpoint: store.plugin_endpoint.clone(),

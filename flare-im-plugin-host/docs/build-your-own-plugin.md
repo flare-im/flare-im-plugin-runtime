@@ -37,6 +37,7 @@ flare-plugin dev ./acme.poll --app 201 --url http://127.0.0.1:50051 \
 
 - `product.deployment_id`（`FLARE_PLUGIN_DEMO__PRODUCT__DEPLOYMENT_ID`）：默认 `dev-<pluginId>`，用 `--deployment-id` 改，必须以 `dev-` 开头。两个应用同时开发同一插件时各用一个。
 - `product.grpc_authority`（`FLARE_PLUGIN_DEMO__PRODUCT__GRPC_AUTHORITY`）：和 `--process` 相同。地址要从 Capability 所在的位置能连上。
+- 本机开发默认使用回环 HTTP。插件配置 `product.allow_insecure_local = true`，并将 gRPC 监听绑定到同一回环 IP。用 HTTPS 时，配置 `product.tls.certificate_file`、`product.tls.private_key` 和 `product.tls.ca_certificate_file`。
 - `product.manifest_path`（`FLARE_PLUGIN_DEMO__PRODUCT__MANIFEST_PATH`）：指向同一个 `manifest.json`。Core 记录的摘要按文件字节算，所以不会像 `pack` 那样补素材表。
 - `FLARE_PLUGIN_CALL_PUBLIC_KEYS`：密钥，名字不变，用开发栈的公钥。
 - 宿主启动时仍然校验 Manifest 签名。用自己的开发密钥签，签名写进 `FLARE_PLUGIN_MANIFEST_SIGNATURE`，公钥写进 `FLARE_PLUGIN_PUBLISHER_PUBLIC_KEY`。发布者身份写进 `product.publisher.id` 和 `product.publisher.key_id`。

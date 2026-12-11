@@ -18,6 +18,7 @@ use crate::error::{Result, RunnerError};
 
 const PROGRAM: &str = "/plugin/plugin";
 const CONFIG_DIR: &str = "/etc/flare";
+const POOL_CA_FILE: &str = "pool_ca.pem";
 
 fn secret(name: &str) -> Value {
     Value::String(format!("file:{CONFIG_DIR}/{name}"))
@@ -36,6 +37,20 @@ fn render(root: Table) -> Vec<u8> {
     toml::to_string(&root)
         .expect("a table of strings renders")
         .into_bytes()
+}
+
+fn listener_tls() -> Value {
+    table([
+        (
+            "certificate_file",
+            Value::String(format!("{CONFIG_DIR}/listener_certificate.pem")),
+        ),
+        ("private_key", secret("listener_key.pem")),
+        (
+            "ca_certificate_file",
+            Value::String(format!("{CONFIG_DIR}/{POOL_CA_FILE}")),
+        ),
+    ])
 }
 
 /// A fresh runtime credential for one start: (base64 seed, base64 public key).
@@ -91,16 +106,7 @@ pub(super) fn serve_files(
             "grpc_authority",
             Value::String(placement.grpc_authority(&settings.advertise_host)),
         ),
-        (
-            "tls",
-            table([
-                (
-                    "certificate_file",
-                    Value::String(format!("{CONFIG_DIR}/listener_certificate.pem")),
-                ),
-                ("private_key", secret("listener_key.pem")),
-            ]),
-        ),
+        ("tls", listener_tls()),
         ("call_public_keys", secret("call_public_keys")),
         ("state_database_url", secret("state_database_url")),
         (
@@ -167,6 +173,10 @@ pub(super) fn serve_files(
         ("config.toml", render(root)),
         ("listener_certificate.pem", tls.certificate),
         ("listener_key.pem", tls.private_key),
+        (
+            POOL_CA_FILE,
+            settings.tls_ca_certificate.as_bytes().to_vec(),
+        ),
         ("manifest_signature", release.signature.clone().into_bytes()),
         (
             "publisher_public_key",
@@ -273,6 +283,7 @@ mod tests {
             ports: 17900..=17999,
             bridge_url: Some("http://172.31.250.2:50110".into()),
             call_public_keys: "[]".into(),
+            tls_ca_certificate: "pool CA PEM\n".into(),
             retry_after: Duration::from_secs(60),
             object_storage: None,
         };
@@ -333,6 +344,13 @@ mod tests {
             config["product"]["tls"]["certificate_file"].as_str(),
             Some("/etc/flare/listener_certificate.pem")
         );
+        assert_eq!(
+            config["product"]["tls"]["ca_certificate_file"].as_str(),
+            Some("/etc/flare/pool_ca.pem")
+        );
+        assert!(files.iter().any(|(name, bytes)| {
+            *name == "pool_ca.pem" && bytes == settings.tls_ca_certificate.as_bytes()
+        }));
         assert_eq!(
             config["product"]["runtime_credential"]["key_id"].as_str(),
             Some("poll-1")

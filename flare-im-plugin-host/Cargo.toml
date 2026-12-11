@@ -33,6 +33,7 @@ prost-types = "0.14"
 # 是因为外部读者拿到的是 .crate 包与 docs.rs —— 包外的目录他们看不到。
 [dev-dependencies]
 rcgen = "0.14"
+tempfile = "3"
 tokio-stream = { version = "0.1", features = ["net"] }
 ed25519-dalek = { version = "3.0.0", features = ["pkcs8", "pem"] }
 prost-types = "0.14"

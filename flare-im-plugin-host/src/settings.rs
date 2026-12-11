@@ -3,8 +3,14 @@
 //! their documented variables as default references; the rest are `FLARE_PLUGIN_<ID>__PRODUCT__*`.
 use flare_im_server_runtime::config::{Problems, Secret, Tier, Validate, ValidateContext};
 use serde::Deserialize;
-use std::{net::SocketAddr, path::PathBuf};
-use tonic::transport::{Identity, Server, ServerTlsConfig};
+use std::{
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    time::Duration,
+};
+use tonic::transport::{
+    Certificate, Channel, ClientTlsConfig, Endpoint, Identity, Server, ServerTlsConfig, Uri,
+};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +65,7 @@ pub struct RuntimeCredential {
 struct ListenerTls {
     certificate_file: PathBuf,
     private_key: Secret,
+    ca_certificate_file: PathBuf,
 }
 
 impl Validate for HostSettings {
@@ -73,6 +80,9 @@ impl Validate for HostSettings {
             Some(tls) => {
                 if !tls.certificate_file.is_absolute() {
                     out.push("tls.certificate_file", "must be an absolute path");
+                }
+                if !tls.ca_certificate_file.is_absolute() {
+                    out.push("tls.ca_certificate_file", "must be an absolute path");
                 }
                 if !tls.private_key.reference().starts_with("file:/") {
                     out.push("tls.private_key", "must reference an absolute file");
@@ -114,6 +124,51 @@ impl PluginGrpcListener {
 }
 
 impl HostSettings {
+    /// Build a lazy gRPC channel to a same-pool workload using the pool trust root.
+    pub async fn peer_channel(
+        &self,
+        origin: &str,
+        connect_timeout: Duration,
+    ) -> Result<Channel, PeerChannelError> {
+        let uri: Uri = origin
+            .parse()
+            .map_err(|_| PeerChannelError::InvalidOrigin)?;
+        let authority = uri.authority().ok_or(PeerChannelError::InvalidOrigin)?;
+        let host = authority.host();
+        if host.is_empty()
+            || authority.as_str().contains('@')
+            || (authority.as_str() != host && authority.port_u16().is_none())
+            || !matches!(uri.path(), "" | "/")
+            || uri.query().is_some()
+            || origin.contains('#')
+        {
+            return Err(PeerChannelError::InvalidOrigin);
+        }
+        let loopback = host
+            .trim_matches(['[', ']'])
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+        let endpoint = Endpoint::from(uri)
+            .connect_timeout(connect_timeout)
+            .tcp_nodelay(true);
+        let endpoint = match endpoint.uri().scheme_str() {
+            Some("https") => {
+                let tls = self.tls.as_ref().ok_or(PeerChannelError::MissingCa)?;
+                let ca = tokio::fs::read(&tls.ca_certificate_file)
+                    .await
+                    .map_err(PeerChannelError::ReadCa)?;
+                install_tls_provider();
+                endpoint
+                    .tls_config(ClientTlsConfig::new().ca_certificate(Certificate::from_pem(ca)))
+                    .map_err(PeerChannelError::Tls)?
+            }
+            Some("http") if self.allow_insecure_local && loopback => endpoint,
+            Some("http") => return Err(PeerChannelError::PlaintextDenied),
+            _ => return Err(PeerChannelError::UnsupportedScheme),
+        };
+        Ok(endpoint.connect_lazy())
+    }
+
     /// Build the authenticated listener before opening sockets or starting background work.
     pub async fn grpc_listener(&self, listen: SocketAddr) -> std::io::Result<PluginGrpcListener> {
         let server = Server::builder();
@@ -121,11 +176,7 @@ impl HostSettings {
             Some(tls) => {
                 let certificate = tokio::fs::read(&tls.certificate_file).await?;
                 let identity = Identity::from_pem(certificate, tls.private_key.expose());
-                // Feature unification can enable more than one rustls provider in this process.
-                if rustls::crypto::CryptoProvider::get_default().is_none() {
-                    #[allow(deprecated, reason = "uses tonic’s configured ring TLS backend")]
-                    let _ = rustls::crypto::ring::default_provider().install_default();
-                }
+                install_tls_provider();
                 server
                     .tls_config(ServerTlsConfig::new().identity(identity))
                     .map_err(|_| {
@@ -148,6 +199,30 @@ impl HostSettings {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum PeerChannelError {
+    #[error("peer address must be an origin")]
+    InvalidOrigin,
+    #[error("peer origin must use https")]
+    UnsupportedScheme,
+    #[error("plaintext peer connections require an explicitly enabled development loopback origin")]
+    PlaintextDenied,
+    #[error("pool TLS CA certificate is required for https peers")]
+    MissingCa,
+    #[error("could not read the pool TLS CA certificate")]
+    ReadCa(#[source] std::io::Error),
+    #[error("invalid peer TLS configuration")]
+    Tls(#[source] tonic::transport::Error),
+}
+
+fn install_tls_provider() {
+    // Feature unification can enable more than one rustls provider in this process.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        #[allow(deprecated, reason = "uses tonic’s configured ring TLS backend")]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
 fn manifest_signature() -> Secret {
     Secret::env_default("FLARE_PLUGIN_MANIFEST_SIGNATURE")
 }
@@ -163,8 +238,19 @@ fn publisher_public_key() -> Secret {
 
 #[cfg(test)]
 mod tests {
-    use super::HostSettings;
+    use super::*;
+    use flare_im_core_protocol_grpc::capability::{
+        GenericRequest, GenericResponse,
+        extension_plugin_service_client::ExtensionPluginServiceClient,
+        extension_plugin_service_server::{ExtensionPluginService, ExtensionPluginServiceServer},
+    };
     use flare_im_server_runtime::config::{ConfigArgs, ConfigTree, Product, ServiceEntry};
+    use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::net::TcpListener;
+    use tokio_stream::wrappers::TcpListenerStream;
+    use tonic::{Request, Response, Status};
 
     const PRODUCT: Product = Product {
         name: "demo",
@@ -203,6 +289,156 @@ mod tests {
         ("FLARE_PLUGIN_CALL_PUBLIC_KEYS", "{}"),
         ("FLARE_PLUGIN_RUNTIME_DATABASE_URL", "postgres://state"),
     ];
+    const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+
+    struct Probe(Arc<AtomicUsize>);
+
+    #[tonic::async_trait]
+    impl ExtensionPluginService for Probe {
+        async fn call(
+            &self,
+            _: Request<GenericRequest>,
+        ) -> Result<Response<GenericResponse>, Status> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(Response::new(GenericResponse {
+                ok: true,
+                ..Default::default()
+            }))
+        }
+    }
+
+    #[tokio::test]
+    async fn peer_https_checks_the_pool_ca_and_origin_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let ca_path = dir.path().join("pool_ca.pem");
+        let key_path = dir.path().join("listener_key.pem");
+        let certificate_path = dir.path().join("listener_certificate.pem");
+        let key_ref = format!("file:{}", key_path.display());
+        let mut ca_params = CertificateParams::default();
+        ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        let ca_key = KeyPair::generate().unwrap();
+        let ca = ca_params.self_signed(&ca_key).unwrap();
+        let wrong_ca = ca_params
+            .self_signed(&KeyPair::generate().unwrap())
+            .unwrap();
+        let issuer = Issuer::new(ca_params, ca_key);
+        for (name, succeeds) in [("127.0.0.1", true), ("other.example", false)] {
+            let key = KeyPair::generate().unwrap();
+            let certificate = CertificateParams::new(vec![name.into()])
+                .unwrap()
+                .signed_by(&key, &issuer)
+                .unwrap();
+            std::fs::write(&ca_path, ca.pem()).unwrap();
+            std::fs::write(&key_path, key.serialize_pem()).unwrap();
+            std::fs::write(&certificate_path, certificate.pem()).unwrap();
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let origin = format!("https://{address}");
+            let mut vars = [IDENTITY, SECRETS].concat();
+            vars.retain(|(key, _)| {
+                !key.ends_with("__GRPC_AUTHORITY") && !key.ends_with("__ALLOW_INSECURE_LOCAL")
+            });
+            vars.extend([
+                (
+                    "FLARE_PLUGIN_DEMO__PRODUCT__GRPC_AUTHORITY",
+                    origin.as_str(),
+                ),
+                (
+                    "FLARE_PLUGIN_DEMO__PRODUCT__TLS__CERTIFICATE_FILE",
+                    certificate_path.to_str().unwrap(),
+                ),
+                (
+                    "FLARE_PLUGIN_DEMO__PRODUCT__TLS__PRIVATE_KEY",
+                    key_ref.as_str(),
+                ),
+            ]);
+            assert!(load(&vars).unwrap_err().contains("ca_certificate_file"));
+            vars.push((
+                "FLARE_PLUGIN_DEMO__PRODUCT__TLS__CA_CERTIFICATE_FILE",
+                "relative.pem",
+            ));
+            assert!(
+                load(&vars)
+                    .unwrap_err()
+                    .contains("must be an absolute path")
+            );
+            vars.last_mut().unwrap().1 = ca_path.to_str().unwrap();
+            let host = load(&vars).unwrap();
+            let (mut server, _) = host.grpc_listener(address).await.unwrap().into_parts();
+            let calls = Arc::new(AtomicUsize::new(0));
+            let task = tokio::spawn(
+                server
+                    .add_service(ExtensionPluginServiceServer::new(Probe(calls.clone())))
+                    .serve_with_incoming(TcpListenerStream::new(listener)),
+            );
+            let call = async || {
+                let channel = host.peer_channel(&origin, CONNECT_TIMEOUT).await.unwrap();
+                tokio::time::timeout(
+                    CONNECT_TIMEOUT,
+                    ExtensionPluginServiceClient::new(channel).call(GenericRequest::default()),
+                )
+                .await
+                .unwrap()
+            };
+            assert_eq!(
+                call().await.is_ok_and(|reply| reply.into_inner().ok),
+                succeeds
+            );
+            if succeeds {
+                std::fs::write(&ca_path, wrong_ca.pem()).unwrap();
+                assert!(call().await.is_err());
+            }
+            assert_eq!(calls.load(Ordering::Relaxed), usize::from(succeeds));
+            task.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn peer_plaintext_requires_an_explicit_loopback_origin() {
+        let mut host = load(&[IDENTITY, SECRETS].concat()).unwrap();
+        for origin in ["http://127.0.0.1:7900", "http://[::1]:7900"] {
+            assert!(host.peer_channel(origin, CONNECT_TIMEOUT).await.is_ok());
+        }
+        for origin in [
+            "http://example.com:7900",
+            "http://192.0.2.1:7900",
+            "http://localhost:7900",
+        ] {
+            assert!(matches!(
+                host.peer_channel(origin, CONNECT_TIMEOUT).await,
+                Err(PeerChannelError::PlaintextDenied)
+            ));
+        }
+        for origin in [
+            "https://example.com/path",
+            "https://user@example.com",
+            "https://example.com?query",
+            "https://example.com#fragment",
+            "https://example.com:65536",
+            "http://127.0.0.1:invalid",
+        ] {
+            assert!(matches!(
+                host.peer_channel(origin, CONNECT_TIMEOUT).await,
+                Err(PeerChannelError::InvalidOrigin)
+            ));
+        }
+        assert!(matches!(
+            host.peer_channel("ftp://example.com", CONNECT_TIMEOUT)
+                .await,
+            Err(PeerChannelError::UnsupportedScheme)
+        ));
+        assert!(matches!(
+            host.peer_channel("https://example.com", CONNECT_TIMEOUT)
+                .await,
+            Err(PeerChannelError::MissingCa)
+        ));
+        host.allow_insecure_local = false;
+        assert!(matches!(
+            host.peer_channel("http://127.0.0.1:7900", CONNECT_TIMEOUT)
+                .await,
+            Err(PeerChannelError::PlaintextDenied)
+        ));
+    }
 
     #[test]
     fn documented_secrets_are_default_references() {

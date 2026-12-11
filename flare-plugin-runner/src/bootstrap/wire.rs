@@ -27,6 +27,7 @@ pub async fn runner(config: &PluginRunnerConfig) -> Result<Runner> {
         .await
         .map_err(|_| RunnerError::Files("could not read plugin TLS CA certificate".into()))?;
     let tls_issuer = PoolTlsIssuer::new(&ca_certificate, config.tls_ca_private_key.expose())?;
+    let settings = config.settings(ca_certificate.clone());
     Ok(RunnerCommandHandler::new(
         CoreRunnerGrpc::new(
             &config.core_url,
@@ -59,7 +60,7 @@ pub async fn runner(config: &PluginRunnerConfig) -> Result<Runner> {
             config.data_dir.join("volumes"),
             config.profiles_dir.clone(),
         ),
-        config.settings(),
+        settings,
         Arc::new(tls_issuer),
     ))
 }
