@@ -20,7 +20,7 @@ Configuration is `services.plugin_runner` (environment prefix `FLARE_PLUGIN_RUNN
 | `bridge_url` | Core's resource bridge as plugins reach it |
 | `data_dir` | Placements, plugin files and database passwords, all owner-only |
 | `image`, `podman` | The base image pinned by image ID (`sha256:<64 hex>`), and the podman command |
-| `bind_host`, `advertise_host`, `port_range` | Where plugin ports are published and the host Core dials |
+| `bind_host`, `advertise_host`, `port_range` | Where plugin ports are published and the host Core dials. For a DNS advertise name, the runner maps it to `bind_host` inside serving and one-off containers. Use a bind address reachable from the containers. |
 | `tls_ca_certificate_file`, `tls_ca_private_key` | Pool CA PEM path and a `file:` reference to its PKCS#8 signing key. The runner mounts the public CA PEM at `/etc/flare/pool_ca.pem` and sets `product.tls.ca_certificate_file` for each plugin. |
 | `poll_seconds`, `retry_seconds` | Round interval and the wait after a failed deployment |
 | `object_storage` | rustfs: `endpoint` (runner), `plugin_endpoint`, `public_endpoint` (the IM origin), `region`, and an `access_key`/`secret_key` that may make `flare-*-staging` buckets, users and policies |

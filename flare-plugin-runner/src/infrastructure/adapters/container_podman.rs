@@ -26,10 +26,12 @@ const OUTPUT_TAIL: usize = 1500;
 pub struct PodmanEngine {
     program: String,
     tls: ClientTlsConfig,
+    advertise_host: String,
+    bind_host: IpAddr,
 }
 
 impl PodmanEngine {
-    pub fn new(program: String, ca_pem: String, advertise_host: String) -> Self {
+    pub fn new(program: String, ca_pem: String, advertise_host: String, bind_host: IpAddr) -> Self {
         // Feature unification can enable more than one rustls provider in this process.
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             #[allow(deprecated, reason = "uses tonic’s configured ring TLS backend")]
@@ -39,7 +41,9 @@ impl PodmanEngine {
             program,
             tls: ClientTlsConfig::new()
                 .ca_certificate(Certificate::from_pem(ca_pem))
-                .domain_name(advertise_host),
+                .domain_name(advertise_host.clone()),
+            advertise_host,
+            bind_host,
         }
     }
 
@@ -125,7 +129,12 @@ fn tail(output: &Output) -> String {
 }
 
 /// `podman run` for a one-off (`--rm`) or a serving (`--detach`) container.
-fn run_args(spec: &ContainerSpec, detach: bool) -> Vec<String> {
+fn run_args(
+    spec: &ContainerSpec,
+    detach: bool,
+    advertise_host: &str,
+    bind_host: IpAddr,
+) -> Vec<String> {
     let mut args = strings(["run", if detach { "--detach" } else { "--rm" }]);
     args.extend([
         "--name".into(),
@@ -152,6 +161,10 @@ fn run_args(spec: &ContainerSpec, detach: bool) -> Vec<String> {
         "--entrypoint".into(),
         spec.entrypoint.clone(),
     ]);
+    if advertise_host.parse::<IpAddr>().is_err() {
+        args.push("--add-host".into());
+        args.push(format!("{advertise_host}:{bind_host}"));
+    }
     for (host, container) in &spec.mounts {
         args.push("--volume".into());
         args.push(format!("{}:{container}:ro", host.display()));
@@ -175,7 +188,8 @@ fn run_args(spec: &ContainerSpec, detach: bool) -> Vec<String> {
 
 impl ContainerEngine for PodmanEngine {
     async fn run(&self, spec: &ContainerSpec) -> Result<Exit> {
-        let finished = self.podman(&run_args(spec, false), MIGRATION_LIMIT).await;
+        let args = run_args(spec, false, &self.advertise_host, self.bind_host);
+        let finished = self.podman(&args, MIGRATION_LIMIT).await;
         let output = match finished {
             Ok(output) => output,
             Err(error) => {
@@ -191,7 +205,8 @@ impl ContainerEngine for PodmanEngine {
     }
 
     async fn start(&self, spec: &ContainerSpec, ready: SocketAddr) -> Result<()> {
-        self.checked(&run_args(spec, true)).await?;
+        let args = run_args(spec, true, &self.advertise_host, self.bind_host);
+        self.checked(&args).await?;
         let deadline = Instant::now() + READY_LIMIT;
         loop {
             if self.serves_plugin(ready).await {
@@ -264,7 +279,8 @@ mod tests {
             memory_mib: 512,
             pids: 256,
         };
-        let args = run_args(&spec, true).join(" ");
+        let bind_host = "172.31.250.1".parse().unwrap();
+        let args = run_args(&spec, true, "172.31.250.1", bind_host).join(" ");
         for expected in [
             "run --detach --name flare-plugin-poll-1 --pull never",
             "--userns keep-id:uid=10001,gid=10001 --user 10001:10001 --read-only",
@@ -276,6 +292,20 @@ mod tests {
             assert!(args.contains(expected), "{expected} missing from {args}");
         }
         assert!(args.ends_with("--config /etc/flare/config.toml"));
+        for detach in [true, false] {
+            let args = run_args(&spec, detach, "plugin-relay", bind_host);
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == ["--add-host", "plugin-relay:172.31.250.1"])
+            );
+            for ip in ["172.31.250.1", "2001:db8::1"] {
+                assert!(
+                    !run_args(&spec, detach, ip, bind_host)
+                        .iter()
+                        .any(|arg| arg == "--add-host")
+                );
+            }
+        }
     }
 
     #[tokio::test]
@@ -286,7 +316,7 @@ mod tests {
         params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
         let key = rcgen::KeyPair::generate().unwrap();
         let ca = params.self_signed(&key).unwrap();
-        let engine = PodmanEngine::new("podman".into(), ca.pem(), "127.0.0.1".into());
+        let engine = PodmanEngine::new("podman".into(), ca.pem(), "127.0.0.1".into(), address.ip());
         let closing = tokio::spawn(async move {
             let (socket, _) = timeout(Duration::from_secs(3), listener.accept())
                 .await

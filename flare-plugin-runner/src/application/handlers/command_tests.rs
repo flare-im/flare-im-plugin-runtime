@@ -186,7 +186,7 @@ fn runner(world: &World) -> RunnerCommandHandler<World, World, World, World, Wor
         world.clone(),
         RunnerSettings {
             image: "base@sha256:1".into(),
-            bind_host: "127.0.0.1".parse().unwrap(),
+            bind_host: "172.31.250.1".parse().unwrap(),
             advertise_host: "relay".into(),
             ports: 17900..=17901,
             bridge_url: None,
@@ -245,7 +245,7 @@ async fn an_assigned_deployment_is_migrated_started_and_reported_once() {
         [
             "run flare-plugin-migrate-poll-1",
             "remove flare-plugin-poll-1",
-            "start flare-plugin-poll-1 127.0.0.1:17900"
+            "start flare-plugin-poll-1 172.31.250.1:17900"
         ]
     );
     {

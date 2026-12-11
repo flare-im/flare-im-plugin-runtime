@@ -109,6 +109,29 @@ impl ServiceSection for PluginRunnerConfig {
     const KEY: &'static str = "plugin_runner";
 }
 
+fn validate_advertise_host(advertise_host: &str, bind_host: IpAddr, out: &mut Problems) {
+    if advertise_host.parse::<IpAddr>().is_ok() {
+        return;
+    }
+    if !advertise_host.split('.').all(|part| {
+        !part.is_empty()
+            && part.len() <= 63
+            && !part.starts_with('-')
+            && !part.ends_with('-')
+            && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+    }) {
+        out.push("advertise_host", "must be a DNS name or an IP address");
+    } else {
+        let bind_host = bind_host.to_canonical();
+        if bind_host.is_unspecified() || bind_host.is_loopback() {
+            out.push(
+                "bind_host",
+                "a DNS advertise_host requires a reachable bind address, not loopback or unspecified",
+            );
+        }
+    }
+}
+
 impl Validate for PluginRunnerConfig {
     fn validate(&self, _: &ValidateContext<'_>, out: &mut Problems) {
         if !pool_name(&self.pool) {
@@ -135,17 +158,7 @@ impl Validate for PluginRunnerConfig {
         if !self.tls_ca_private_key.reference().starts_with("file:/") {
             out.push("tls_ca_private_key", "must reference an absolute file");
         }
-        if self.advertise_host.parse::<IpAddr>().is_err()
-            && !self.advertise_host.split('.').all(|part| {
-                !part.is_empty()
-                    && part.len() <= 63
-                    && !part.starts_with('-')
-                    && !part.ends_with('-')
-                    && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-            })
-        {
-            out.push("advertise_host", "must be a DNS name or an IP address");
-        }
+        validate_advertise_host(&self.advertise_host, self.bind_host, out);
         if !self.data_dir.is_absolute() {
             out.push("data_dir", "an absolute path");
         }
@@ -194,6 +207,25 @@ impl PluginRunnerConfig {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dns_advertise_host_requires_a_reachable_bind_address() {
+        for bind in ["127.0.0.1", "::1", "0.0.0.0", "::", "::ffff:127.0.0.1"] {
+            let mut problems = super::Problems::default();
+            super::validate_advertise_host("plugin-relay", bind.parse().unwrap(), &mut problems);
+            assert!(!problems.is_empty(), "{bind}");
+        }
+        for (advertise, bind) in [
+            ("plugin-relay", "172.29.226.1"),
+            ("plugin-relay", "2001:db8::1"),
+            ("127.0.0.1", "127.0.0.1"),
+            ("::1", "::"),
+        ] {
+            let mut problems = super::Problems::default();
+            super::validate_advertise_host(advertise, bind.parse().unwrap(), &mut problems);
+            assert!(problems.is_empty(), "{advertise} on {bind}");
+        }
+    }
+
     #[test]
     fn pools_follow_cores_rule() {
         for pool in ["main", "0", "edge-1"] {

@@ -54,6 +54,7 @@ pub async fn runner(config: &PluginRunnerConfig) -> Result<Runner> {
             config.podman.clone(),
             ca_certificate,
             config.advertise_host.clone(),
+            config.bind_host,
         ),
         DeploymentFiles::new(
             config.data_dir.join("deployments"),
