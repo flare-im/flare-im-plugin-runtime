@@ -38,6 +38,23 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Throwaway object store for the runner's RustFS adapter test (same image as the single-host template's
+      # amd64 pin, flare-im-deploy dist/amd64/pins.env); the keys exist only inside this job.
+      rustfs:
+        image: docker.io/rustfs/rustfs@sha256:c36b3efea3d1e503f1a2581abd0e7611e0e5820dd30e1850a52384b3fc52bda4
+        env:
+          RUSTFS_ACCESS_KEY: isolated-ci-only
+          RUSTFS_SECRET_KEY: isolated-ci-only-secret
+          RUSTFS_ADDRESS: ":9000"
+          RUSTFS_CONSOLE_ENABLE: "false"
+          RUSTFS_HEALTH_ENDPOINT_ENABLE: "true"
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl --fail --silent --max-time 3 http://127.0.0.1:9000/health/ready"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     defaults:
       run:
         working-directory: .
@@ -85,6 +102,9 @@ jobs:
       - name: Test with a disposable database per test
         env:
           FLARE_PLUGIN_TEST_ADMIN_URL: postgres://postgres:isolated-ci-only@127.0.0.1:5432/postgres
+          FLARE_RUNNER_TEST_RUSTFS: http://127.0.0.1:9000
+          FLARE_RUNNER_TEST_RUSTFS_ACCESS_KEY: isolated-ci-only
+          FLARE_RUNNER_TEST_RUSTFS_SECRET_KEY: isolated-ci-only-secret
         run: cargo test --locked --workspace --all-targets -- --include-ignored
 
       # 文档里的代码片段会被 rustdoc 当 doctest 编译。
