@@ -813,6 +813,7 @@ dependencies = [
  "flare-im-plugin-sdk-protocol",
  "flare-im-server-runtime",
  "prost-types",
+ "rcgen",
  "rustls",
  "serde",
  "serde_json",

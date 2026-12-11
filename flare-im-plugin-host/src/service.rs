@@ -16,7 +16,8 @@ use flare_im_core_protocol_grpc::capability::{
 };
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
-use tonic::{Request, Status};
+use tokio::time::{Instant, timeout_at};
+use tonic::{Request, Status, transport::Channel};
 /// The message of the refusal for a `user` mode operation whose feature the application closed
 /// or never published. The Core adapter turns exactly this answer into `PLUGIN_FEATURE_DISABLED`.
 pub const FEATURE_DISABLED: &str = "service feature disabled";
@@ -33,25 +34,42 @@ pub trait ServiceDirectory: Send + Sync {
         origin_request: &str,
     ) -> Result<(), Status>;
 }
+
+/// Supplies a channel for the target authority from the authenticated projection.
+pub trait ServiceChannelPort: Send + Sync {
+    /// Resolution errors may be logged and must not contain credentials or request data.
+    fn channel(&self, authority: &str) -> Result<Channel, String>;
+}
+
 pub struct PluginServiceRouter {
     directory: Arc<dyn ServiceDirectory>,
     calls: PluginCallVerifier,
     runtimes: PluginRuntimeVerifier,
     signer: Arc<PluginCallSigner>,
+    channels: Arc<dyn ServiceChannelPort>,
     slots: tokio::sync::Semaphore,
 }
+
+struct ServiceCall {
+    authority: String,
+    target_plugin_id: String,
+    request: Request<GenericRequest>,
+}
+
 impl PluginServiceRouter {
     pub fn new(
         directory: Arc<dyn ServiceDirectory>,
         calls: PluginCallVerifier,
         runtimes: PluginRuntimeVerifier,
         signer: Arc<PluginCallSigner>,
+        channels: Arc<dyn ServiceChannelPort>,
     ) -> Self {
         Self {
             directory,
             calls,
             runtimes,
             signer,
+            channels,
             slots: tokio::sync::Semaphore::new(32),
         }
     }
@@ -65,19 +83,26 @@ impl PluginServiceRouter {
             .slots
             .try_acquire()
             .map_err(|_| Status::resource_exhausted("service route capacity"))?;
-        tokio::time::timeout(
-            Duration::from_secs(3),
-            self.dispatch_once(token, request_id, bytes),
-        )
-        .await
-        .map_err(|_| Status::deadline_exceeded("service delegation deadline"))?
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let Some(call) = timeout_at(deadline, self.prepare_call(token, request_id, bytes))
+            .await
+            .map_err(|_| dispatch_deadline())??
+        else {
+            // The bridge forwards typed service responses unchanged.
+            return Ok(PluginServiceResponse {
+                ok: false,
+                error_code: Some(DEPENDENCY_UNRESOLVED.into()),
+                data: None,
+            });
+        };
+        self.call_target(call, request_id, deadline).await
     }
-    async fn dispatch_once(
+    async fn prepare_call(
         &self,
         token: &str,
         request_id: &str,
         bytes: &[u8],
-    ) -> Result<PluginServiceResponse, Status> {
+    ) -> Result<Option<ServiceCall>, Status> {
         if bytes.len() > MAX_SERVICE_REQUEST_BYTES {
             return Err(Status::resource_exhausted("service input limit"));
         }
@@ -127,12 +152,7 @@ impl PluginServiceRouter {
                     direct_target(id).map(|plugin| plugin.grant.plugin_version.as_str())
                 });
                 let Some(target) = selected.ok().and_then(direct_target) else {
-                    // The bridge forwards typed service responses unchanged.
-                    return Ok(PluginServiceResponse {
-                        ok: false,
-                        error_code: Some(DEPENDENCY_UNRESOLVED.into()),
-                        data: None,
-                    });
+                    return Ok(None);
                 };
                 if !source_manifest.declares_relative_target(alias, &request.operation) {
                     return Err(denied());
@@ -357,13 +377,6 @@ impl PluginServiceRouter {
             .signer
             .sign_service(&claims, now)
             .map_err(|_| denied())?;
-        // Only the operator-owned authority in the authenticated projection is used.
-        let mut client =
-            ExtensionPluginServiceClient::connect(target.deployment.grpc_authority.clone())
-                .await
-                .map_err(|_| Status::unavailable("target service unavailable"))?
-                .max_decoding_message_size(MAX_RESOURCE_BYTES)
-                .max_encoding_message_size(MAX_SERVICE_REQUEST_BYTES + 4096);
         let mut call = Request::new(GenericRequest {
             operation: request.operation,
             request_id: request_id.into(),
@@ -377,7 +390,38 @@ impl PluginServiceRouter {
             ticket.parse().map_err(|_| denied())?;
         header.set_sensitive(true);
         call.metadata_mut().insert(SERVICE_HEADER, header);
-        let response = client.call(call).await?.into_inner();
+        Ok(Some(ServiceCall {
+            authority: target.deployment.grpc_authority.clone(),
+            target_plugin_id: target.grant.plugin_id.clone(),
+            request: call,
+        }))
+    }
+
+    async fn call_target(
+        &self,
+        call: ServiceCall,
+        request_id: &str,
+        deadline: Instant,
+    ) -> Result<PluginServiceResponse, Status> {
+        let operation = &call.request.get_ref().operation;
+        // Only the operator-owned authority in the authenticated projection is used.
+        let channel = self.channels.channel(&call.authority).map_err(|error| {
+            tracing::warn!(target_plugin_id = %call.target_plugin_id, %operation, %error,
+                "plugin service channel resolution failed");
+            Status::unavailable("target service unavailable")
+        })?;
+        let operation = operation.clone();
+        let mut client = ExtensionPluginServiceClient::new(channel)
+            .max_decoding_message_size(MAX_RESOURCE_BYTES)
+            .max_encoding_message_size(MAX_SERVICE_REQUEST_BYTES + 4096);
+        let response = timeout_at(deadline, client.call(call.request))
+            .await
+            .unwrap_or_else(|_| Err(dispatch_deadline()))
+            .inspect_err(|status| {
+                tracing::warn!(target_plugin_id = %call.target_plugin_id, %operation,
+                    code = ?status.code(), "plugin service call failed");
+            })?
+            .into_inner();
         if response.request_id != request_id {
             return Err(Status::data_loss("service response identity"));
         }
@@ -394,6 +438,11 @@ impl PluginServiceRouter {
         })
     }
 }
+
+fn dispatch_deadline() -> Status {
+    Status::deadline_exceeded("service delegation deadline")
+}
+
 fn select_direct_target<'a>(
     snapshot: &'a PluginRuntimeSnapshot,
     source: &PluginManifest,

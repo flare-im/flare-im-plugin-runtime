@@ -6,9 +6,17 @@ use crate::protocol::{
     runtime::{PluginRuntimeSnapshot, ProjectedLifecycle, ProjectedPlugin, ResolvedPlugin},
     service::*,
 };
-use crate::service::{DEPENDENCY_UNRESOLVED, PluginServiceRouter, ServiceDirectory};
-use std::sync::Mutex;
+use crate::service::{
+    DEPENDENCY_UNRESOLVED, PluginServiceRouter, ServiceChannelPort, ServiceDirectory,
+};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 use tokio::{sync::oneshot, task::JoinHandle};
+use tonic::transport::{
+    Certificate, Channel, ClientTlsConfig, Endpoint, Identity, ServerTlsConfig,
+};
 
 const DIRECT: &str = "plugin.example.records";
 const CATALOG: &str = "plugin.example.catalog";
@@ -46,7 +54,7 @@ impl ServiceDirectory for Directory {
     }
 }
 
-struct Target(PluginCallVerifier);
+struct Target(PluginCallVerifier, Arc<AtomicUsize>);
 
 #[tonic::async_trait]
 impl
@@ -57,6 +65,7 @@ impl
         &self,
         request: Request<GenericRequest>,
     ) -> Result<Response<flare_im_core_protocol_grpc::capability::GenericResponse>, Status> {
+        self.1.fetch_add(1, Ordering::Relaxed);
         let token = request
             .metadata()
             .get(SERVICE_HEADER)
@@ -167,6 +176,18 @@ fn projected(
     .unwrap()
 }
 
+struct TestChannelGrpcAdapter {
+    authority: String,
+    channel: Channel,
+}
+
+impl ServiceChannelPort for TestChannelGrpcAdapter {
+    fn channel(&self, authority: &str) -> Result<Channel, String> {
+        assert_eq!(authority, self.authority);
+        Ok(self.channel.clone())
+    }
+}
+
 struct Fixture {
     authority: String,
     directory: Arc<Directory>,
@@ -174,22 +195,39 @@ struct Fixture {
     runtime: PluginRuntimeSigner,
     origin: String,
     now: i64,
+    received: Arc<AtomicUsize>,
     stop: oneshot::Sender<()>,
     server: JoinHandle<Result<(), tonic::transport::Error>>,
 }
 
 impl Fixture {
     async fn new() -> Self {
+        Self::with_tls(None).await
+    }
+
+    async fn with_tls(tls: Option<(Identity, Certificate)>) -> Self {
         let (host, calls, event, event_claims) = super::fixture().await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let authority = format!("http://{}", listener.local_addr().unwrap());
+        let scheme = if tls.is_some() { "https" } else { "http" };
+        let authority = format!("{scheme}://{}", listener.local_addr().unwrap());
+        let mut endpoint = Endpoint::from_shared(authority.clone()).unwrap();
+        let mut builder = tonic::transport::Server::builder();
+        if let Some((identity, ca)) = tls {
+            endpoint = endpoint
+                .tls_config(ClientTlsConfig::new().ca_certificate(ca))
+                .unwrap();
+            builder = builder
+                .tls_config(ServerTlsConfig::new().identity(identity))
+                .unwrap();
+        }
         let mut verifier = PluginCallVerifier::default();
         verifier.insert("core".into(), calls.public_key()).unwrap();
         let (stop, stopped) = oneshot::channel();
+        let received = Arc::new(AtomicUsize::new(0));
         let server = tokio::spawn(
-            tonic::transport::Server::builder()
+            builder
                 .add_service(flare_im_core_protocol_grpc::capability::extension_plugin_service_server::ExtensionPluginServiceServer::new(
-                    Target(verifier.clone()),
+                    Target(verifier.clone(), received.clone()),
                 ))
                 .serve_with_incoming_shutdown(
                     tokio_stream::wrappers::TcpListenerStream::new(listener),
@@ -231,8 +269,16 @@ impl Fixture {
             .unwrap()
             .delegation
             .to_string();
-        let router =
-            PluginServiceRouter::new(directory.clone(), verifier, runtimes, Arc::new(calls));
+        let router = PluginServiceRouter::new(
+            directory.clone(),
+            verifier,
+            runtimes,
+            Arc::new(calls),
+            Arc::new(TestChannelGrpcAdapter {
+                authority: authority.clone(),
+                channel: endpoint.connect_lazy(),
+            }),
+        );
         Self {
             authority,
             directory,
@@ -240,6 +286,7 @@ impl Fixture {
             runtime,
             origin,
             now,
+            received,
             stop,
             server,
         }
@@ -318,6 +365,45 @@ impl Fixture {
     async fn finish(self) {
         self.stop.send(()).unwrap();
         self.server.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn service_router_requires_the_test_ca_for_https() {
+    let mut ca_params = rcgen::CertificateParams::default();
+    ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    let ca_key = rcgen::KeyPair::generate().unwrap();
+    let ca = ca_params.self_signed(&ca_key).unwrap();
+    let wrong_ca = ca_params
+        .self_signed(&rcgen::KeyPair::generate().unwrap())
+        .unwrap();
+    let issuer = rcgen::Issuer::new(ca_params, ca_key);
+    let key = rcgen::KeyPair::generate().unwrap();
+    let cert = rcgen::CertificateParams::new(vec!["127.0.0.1".into()])
+        .unwrap()
+        .signed_by(&key, &issuer)
+        .unwrap();
+
+    for (root, trusted) in [(ca, true), (wrong_ca, false)] {
+        let fixture = Fixture::with_tls(Some((
+            Identity::from_pem(cert.pem(), key.serialize_pem()),
+            Certificate::from_pem(root.pem()),
+        )))
+        .await;
+        fixture.set_providers(vec![fixture.provider(DIRECT, true, None)]);
+        let result = fixture
+            .send(DIRECT, &format!("{DIRECT}.finish"), ServiceMode::Recovery)
+            .await;
+        if trusted {
+            assert_routed(result.unwrap(), DIRECT, "finish");
+        } else {
+            assert_eq!(result.unwrap_err().code(), tonic::Code::Unavailable);
+        }
+        assert_eq!(
+            fixture.received.load(Ordering::Relaxed),
+            usize::from(trusted)
+        );
+        fixture.finish().await;
     }
 }
 
